@@ -41,7 +41,7 @@ while (Do steps remain or\nare local checks failing?) is (yes)
   :Reassess and update the plan;
 endwhile (no)
 :Push the commits and the plan;
-:Write PR description
+:Write PR description;
 :Open a pull request with\na closing reference to the issue;
 :Remove **ready-for-implementation**;
 stop
