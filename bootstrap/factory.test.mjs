@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { commentFlow, issueFlow, marker, parseCommentCommand } from './core.mjs';
-import { discover, getSpecs } from './github.mjs';
+import { prepare, publish } from './factory.mjs';
+import { discover, getSpecs, github } from './github.mjs';
 
 const tags = (...names) => names.map((name) => ({ name }));
 const issue = { state: 'open', labels: tags('factory-managed') };
@@ -152,6 +153,159 @@ test('spec materialization only reads added Markdown blobs and rejects incomplet
   assert.throws(() => getSpecs(fake, { number: 2, changed_files: 3001 }), /3,000/);
   assert.throws(() => marker('unsafe-->'), /Invalid/);
 });
+
+function commentJobFixture(flow, source) {
+  const feedback = flow === 'pr-comments';
+  const login = 'maintainer';
+  const cfg = { repo: 'example/example', bot: login, defaultBranch: 'main', maxSteps: 1,
+    guidance: { implementation: { default: '.factory/guidance/task.md' } }, checks: [['fake-ci']] };
+  const job = { flow, source, number: 3, commentId: 21, key: `${flow}:${source}:21` };
+  const start = '1'.repeat(40);
+  const head = '2'.repeat(40);
+  const pull = { number: job.number, state: feedback ? 'open' : 'closed', changed_files: 1,
+    head: { ref: 'topic', sha: start, repo: { full_name: cfg.repo } }, base: { ref: 'main' } };
+  const snapshot = { labels: tags('factory-managed') }; // Labels come from the issue, not the pull detail.
+  const command = { body: feedback ? '/factory fix the typo' : '/factory spec-to-issues please', user: { login: 'MAINTAINER' } };
+  const draft = { title: 'Add a feature', body: 'Implement the spec.' };
+  const changes = [];
+  const requests = [];
+  const base = `repos/${cfg.repo}`;
+  const commandPath = `${base}/${source === 'review' ? 'pulls' : 'issues'}/comments/${job.commentId}`;
+  const permissionPath = `${base}/collaborators/${command.user.login}/permission`;
+  const filesPath = `${base}/pulls/${job.number}/files?per_page=100`;
+  const status = { id: 42, user: { login } };
+  let permission = 'write';
+  let tip = start;
+  const gh = github(cfg.repo, (args, body) => {
+    requests.push(args);
+    switch (args.join(' ')) {
+      case `api ${base}/pulls/3`: return structuredClone(pull);
+      case `api ${base}/issues/3`: return structuredClone(snapshot);
+      case `api ${commandPath}`: return structuredClone(command);
+      case `api ${permissionPath}`: return { permission };
+      case `api --paginate --slurp ${filesPath}`: return [[{ status: 'added', filename: 'spec.md', sha: 'blob' }]];
+      case `api ${base}/git/blobs/blob`: return { encoding: 'base64', size: 4, content: 'c3BlYw==' };
+      case `api --paginate --slurp ${base}/issues/3/comments?per_page=100`:
+        return status.body ? [[structuredClone(status)]] : [[]];
+      case `api --method POST ${base}/issues/3/comments --input -`:
+        changes.push(['acknowledge', body]);
+        Object.assign(status, body);
+        return structuredClone(status);
+      case `api ${base}/issues/comments/42`: return structuredClone(status);
+      case `api --method PATCH ${base}/issues/comments/42 --input -`:
+        changes.push(['update status', body]);
+        return;
+      case `api --paginate --slurp ${base}/issues?state=all&per_page=100`: return [[]];
+      case `api --method POST ${base}/issues --input -`:
+        changes.push(['create issue', body]);
+        return { number: 99 };
+      default: assert.fail(`Unexpected GitHub request: ${JSON.stringify(args)}`);
+    }
+  });
+  const effects = {
+    mkdtempSync(prefix) { changes.push(['job directory']); return `${prefix}Fixture`; },
+    atomicJSON(path, task) { changes.push(['save task', structuredClone(task)]); },
+    git(cwd, ...args) {
+      const [verb, ...rest] = args[0] === '-c' ? args.slice(4) : args;
+      changes.push([verb, rest]);
+      if (verb === 'rev-parse') return tip;
+      if (verb === 'diff') return 'src/main.js';
+      assert.ok(['check-ref-format', 'clone', 'fetch', 'merge-base', 'status', 'cat-file', 'push'].includes(verb), verb);
+      return '';
+    },
+    runChecks(task) { changes.push(['CI', task.checks]); },
+  };
+  return {
+    job, command, pull, snapshot, start, head, draft, changes, requests, commandPath, permissionPath, filesPath,
+    revokePermission: () => { permission = 'read'; },
+    prepare: () => prepare(gh, cfg, login, job, effects),
+    readyToPublish() {
+      changes.length = 0;
+      requests.length = 0;
+      tip = head;
+      job.result = feedback ? { status: 'ready' } : { issues: [draft] };
+    },
+    publish: () => publish(gh, cfg, login, job, effects),
+  };
+}
+
+for (const flow of ['pr-comments', 'spec-to-issues']) {
+  const feedback = flow === 'pr-comments';
+  for (const [source, label] of [['issue', 'conversation'], ['review', 'inline review']]) {
+    test(`${flow} prepare and publish gates for ${label} comments`, async (t) => {
+      const markCommand = ({ command, job }) => { command.body += `\n\n${marker(job.key)}`; };
+      const revokePermission = (fixture) => fixture.revokePermission();
+      await t.test('prepares and publishes an authorized same-account slash command', () => {
+        const f = commentJobFixture(flow, source);
+        assert.match(f.prepare(), /^bootstrap\/\.factory-local\/jobs\/[^/]+\/task\.json$/);
+        assert.equal(f.requests.some((args) => args.includes(f.commandPath)), true);
+        assert.equal(f.requests.some((args) => args.includes(f.permissionPath)), true);
+        const saved = f.changes.find(([effect]) => effect === 'save task')?.[1];
+        assert.deepEqual(saved?.comment, f.command);
+        const acknowledgements = f.changes.filter(([effect]) => effect === 'acknowledge');
+        if (feedback) {
+          assert.deepEqual(acknowledgements, [['acknowledge', { body: `Factory is handling this feedback.\n\n${marker(f.job.key)}` }]]);
+          assert.equal(saved.start, f.start);
+          assert.equal(saved.branch, 'topic');
+        } else {
+          assert.deepEqual(acknowledgements, []);
+          assert.deepEqual(saved.addedMarkdown, [{ path: 'spec.md', text: 'spec' }]);
+        }
+        f.readyToPublish();
+        if (feedback) {
+          assert.equal(f.publish(), f.head);
+          assert.deepEqual(f.changes.filter(([effect]) => ['CI', 'push', 'update status', 'create issue'].includes(effect)), [
+            ['CI', [['fake-ci']]],
+            ['push', [`--force-with-lease=refs/heads/topic:${f.start}`, 'https://github.com/example/example.git', `${f.head}:refs/heads/topic`]],
+            ['update status', { body: `Factory applied this feedback in ${f.head.slice(0, 12)}. Local CI passed.\n\n${marker(f.job.key)}` }],
+          ]);
+        } else {
+          assert.equal(f.publish(), 'Issues: #99');
+          assert.equal(f.job.specConverted, true);
+          assert.deepEqual(f.changes, [['create issue', {
+            title: f.draft.title, body: `${f.draft.body}\n\nSource: #3\n\n${marker('spec-pr-3:1')}`, labels: ['factory-managed'],
+          }]]);
+        }
+        assert.equal(f.requests.some((args) => args.includes(f.commandPath)), true);
+        assert.equal(f.requests.some((args) => args.includes(f.permissionPath)), true);
+      });
+
+      for (const [reason, change] of [['below-write permission', revokePermission], ['a Factory marker', markCommand]]) {
+        await t.test(`rejects ${reason} before preparing`, () => {
+          const f = commentJobFixture(flow, source);
+          change(f);
+          assert.equal(f.prepare(), null);
+          assert.equal(f.job.prepared, undefined);
+          assert.deepEqual(f.changes, []);
+          assert.equal(f.requests.some((args) => args.includes(f.filesPath)), false);
+        });
+      }
+
+      for (const [reason, change] of [
+        ['permission is revoked', revokePermission],
+        ['the command gains a Factory marker', markCommand],
+        ['the command body changes', ({ command }) => { command.body += ' edited'; }], // Still routes to the same flow.
+        ['the PR becomes ineligible', ({ pull, snapshot }) => {
+          if (feedback) snapshot.labels = [];
+          else pull.state = 'open';
+        }],
+      ]) {
+        await t.test(`does not publish after ${reason}`, () => {
+          const f = commentJobFixture(flow, source);
+          assert.ok(f.prepare());
+          f.readyToPublish();
+          change(f);
+          if (feedback) assert.throws(f.publish, /The command, PR state, or PR branches changed/);
+          else {
+            assert.equal(f.publish(), 'Command or PR state changed');
+            assert.equal(f.job.specConverted, undefined);
+          }
+          assert.deepEqual(f.changes, []);
+        });
+      }
+    });
+  }
+}
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const task = 'bootstrap/.factory-local/jobs/0123456789abcdef-AbCdEf/task.json';

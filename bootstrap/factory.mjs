@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -18,7 +18,7 @@ const terminal = new Set(['done', 'failed']);
 const jobs = (state) => Object.values(state.jobs);
 const discussion = (comments, login) => hash(JSON.stringify(comments.filter((c) => c.user?.login?.toLowerCase() !== login.toLowerCase()).map((c) => [c.id, c.body])));
 const remoteURL = (cfg) => `https://github.com/${cfg.repo}.git`;
-const githubGit = (cwd, ...args) => git(cwd, '-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', ...args);
+const githubGit = (git, cwd, ...args) => git(cwd, '-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', ...args);
 
 function atomicJSON(file, data) {
   writeFileSync(`${file}.tmp`, JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
@@ -61,7 +61,9 @@ function checkedComment(gh, job, pr, cfg, login) {
   return gh.canCommand(c.user.login) ? c : null;
 }
 
-function prepare(gh, cfg, login, job) {
+const jobEffects = { atomicJSON, git, mkdtempSync, runChecks };
+
+export function prepare(gh, cfg, login, job, { atomicJSON, git, mkdtempSync } = jobEffects) {
   const { flow, number, key } = job;
   const task = { flow, number, repo: cfg.repo, guidance: cfg.guidance, maxSteps: cfg.maxSteps };
   if (job.commentId) {
@@ -103,13 +105,13 @@ function prepare(gh, cfg, login, job) {
     const startBranch = feedback ? task.branch : task.base;
     git(root, 'check-ref-format', `refs/heads/${startBranch}`);
     const checkout = join(dir, 'checkout');
-    githubGit(root, 'clone', '--single-branch', '--branch', startBranch, remoteURL(cfg), checkout);
+    githubGit(git, root, 'clone', '--single-branch', '--branch', startBranch, remoteURL(cfg), checkout);
     task.checkout = relativePath(checkout);
     task.start = git(checkout, 'rev-parse', 'HEAD');
     if (feedback && task.start !== task.pr.head.sha) throw new Error('PR head moved during checkout; retry against the latest head');
     if (feedback) {
       git(root, 'check-ref-format', `refs/heads/${task.base}`);
-      githubGit(checkout, 'fetch', '--no-tags', remoteURL(cfg), `refs/heads/${task.base}:refs/remotes/origin/${task.base}`);
+      githubGit(git, checkout, 'fetch', '--no-tags', remoteURL(cfg), `refs/heads/${task.base}:refs/remotes/origin/${task.base}`);
     } else git(checkout, 'switch', '-c', task.branch);
     const previousPlan = /^factory\/issue-(\d+)$/.exec(task.branch)?.[1];
     task.planFile = `.factory/plans/${!feedback ? `issue-${number}` : previousPlan ? `issue-${previousPlan}` : `pr-${number}`}.md`;
@@ -134,7 +136,7 @@ function feedbackStatus(gh, job, login, message) {
   gh.editComment(id, `${message}\n\n${tag}`);
 }
 
-function verifyAndPush(task, currentRemoteSHA, cfg) {
+function verifyAndPush(task, currentRemoteSHA, cfg, { git, runChecks }) {
   const cwd = join(root, task.checkout);
   const head = git(cwd, 'rev-parse', 'HEAD');
   if (head === task.start) throw new Error('No implementation commits were made');
@@ -149,11 +151,11 @@ function verifyAndPush(task, currentRemoteSHA, cfg) {
   const ref = `refs/heads/${task.branch}`;
   if (!/^[a-f\d]{40}$/.test(head) || (currentRemoteSHA && !/^[a-f\d]{40}$/.test(currentRemoteSHA))) throw new Error('Invalid git object ID');
   // Require the exact known old tip (or absent ref); ancestry above disallows rewrites.
-  githubGit(cwd, 'push', `--force-with-lease=${ref}:${currentRemoteSHA ?? ''}`, remoteURL(cfg), `${head}:${ref}`);
+  githubGit(git, cwd, 'push', `--force-with-lease=${ref}:${currentRemoteSHA ?? ''}`, remoteURL(cfg), `${head}:${ref}`);
   return head;
 }
 
-function publish(gh, cfg, login, job) {
+export function publish(gh, cfg, login, job, effects = jobEffects) {
   const { number, flow, key, result } = job;
   const task = job.prepared;
   if (flow === 'refinement') {
@@ -194,7 +196,7 @@ function publish(gh, cfg, login, job) {
         pr.head.ref === cfg.defaultBranch || pr.head.repo?.full_name?.toLowerCase() !== cfg.repo.toLowerCase()) {
       throw new Error('The command, PR state, or PR branches changed');
     }
-    const head = verifyAndPush(task, pr.head.sha, cfg);
+    const head = verifyAndPush(task, pr.head.sha, cfg, effects);
     feedbackStatus(gh, job, login, `Factory applied this feedback in ${head.slice(0, 12)}. Local CI passed.`);
     return head;
   }
@@ -213,9 +215,9 @@ function publish(gh, cfg, login, job) {
       discussion(gh.comments(number), login) !== task.subject.discussion) return 'Issue or discussion changed';
   const checkout = join(root, task.checkout);
   const ref = `refs/heads/${task.branch}`;
-  const existing = githubGit(checkout, 'ls-remote', remoteURL(cfg), ref).split(/\s+/)[0] || null;
-  if (existing && existing !== git(checkout, 'rev-parse', 'HEAD')) throw new Error('Factory issue branch already exists with a different tip');
-  verifyAndPush(task, existing, cfg);
+  const existing = githubGit(effects.git, checkout, 'ls-remote', remoteURL(cfg), ref).split(/\s+/)[0] || null;
+  if (existing && existing !== effects.git(checkout, 'rev-parse', 'HEAD')) throw new Error('Factory issue branch already exists with a different tip');
+  verifyAndPush(task, existing, cfg, effects);
   const pr = gh.write('POST', 'pulls', { head: task.branch, base: task.base, title: result.title, body: `${result.body}\n\nCloses #${number}\n\n${tag}` });
   gh.addLabel(pr.number, 'factory-managed');
   removeLabel(gh, number, issue, 'ready-for-implementation');
@@ -381,4 +383,6 @@ async function main() {
   }
 }
 
-await main().catch((error) => { console.error(error.message); process.exitCode = 1; });
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main().catch((error) => { console.error(error.message); process.exitCode = 1; });
+}

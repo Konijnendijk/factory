@@ -12,13 +12,13 @@ const openPRQuery = `query($owner: String!, $name: String!, $endCursor: String) 
   }
 }`;
 
-export function github(repo) {
+export function github(repo, request = ghJSON) {
   const [owner, name] = repo.split('/');
   const base = `repos/${repo}/`;
-  const api = (path) => ghJSON(['api', base + path]);
-  const pages = (path) => ghJSON(['api', '--paginate', '--slurp', base + path]).flat();
-  const write = (method, path, body) => ghJSON(['api', '--method', method, base + path, ...(body === undefined ? [] : ['--input', '-'])], body);
-  const openPRs = () => ghJSON(['api', 'graphql', '--paginate', '--slurp', '-f', `query=${openPRQuery}`, '-f', `owner=${owner}`, '-f', `name=${name}`])
+  const api = (path) => request(['api', base + path]);
+  const pages = (path) => request(['api', '--paginate', '--slurp', base + path]).flat();
+  const write = (method, path, body) => request(['api', '--method', method, base + path, ...(body === undefined ? [] : ['--input', '-'])], body);
+  const openPRs = () => request(['api', 'graphql', '--paginate', '--slurp', '-f', `query=${openPRQuery}`, '-f', `owner=${owner}`, '-f', `name=${name}`])
     .flatMap(({ data }) => data.repository.pullRequests.nodes);
   const linkedPR = (number, prs = openPRs()) => {
     const match = prs.find((pr) => pr.headRefName === issueBranch(number) ||
