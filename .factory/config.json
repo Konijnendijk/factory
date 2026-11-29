@@ -1,0 +1,18 @@
+{
+  "repo": "Konijnendijk/factory",
+  "intervalSeconds": 60,
+  "maxSteps": 6,
+  "checks": [["node", "--test", "bootstrap/factory.test.mjs"]],
+  "guidance": {
+    "clearIssue": ".factory/guidance/clear-issue.md",
+    "questions": ".factory/guidance/questions.md",
+    "specToIssues": ".factory/guidance/spec-to-issues.md",
+    "issueTemplate": ".github/ISSUE_TEMPLATE/factory.md",
+    "pullRequest": ".github/pull_request_template.md",
+    "implementation": {
+      "default": ".factory/guidance/task.md",
+      "task": ".factory/guidance/task.md",
+      "spec": ".factory/guidance/spec.md"
+    }
+  }
+}
