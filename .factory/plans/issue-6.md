@@ -8,16 +8,15 @@ Apply the guard at issue discovery, before dispatch, and before publishing a ref
 
 ## Current checkout and evidence
 
-- The branch `factory/issue-6` started at `bbd5b30`. It was clean, with no commits since the task start and no existing issue #6 plan.
-- `bootstrap/github.mjs` lists and matches open PRs only for implementation candidates in discovery. `bootstrap/factory.mjs` rechecks open PRs for implementation but does not check PRs before refinement dispatch or publication. The existing refinement publication checks compare routing, title, body, and discussion; those checks do not detect a matching PR on their own.
-- Baseline configured CI: ran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/e24cbdfbb0f686af-JGFyTA/task.json` from the control workspace. All 8 tests passed. This is pre-change evidence only; the suite does not cover the requested guard.
+- The branch `factory/issue-6` started at `bbd5b30`. Before the documentation step, `8b96c53` was the only commit since the task start. It implements the guard and adds regression tests. The checkout was clean at that review, and `git diff --check` passed for the committed changes.
+- Before `8b96c53`, the poller checked for open PRs during implementation but did not check for matching PRs at any stage of refinement. The original issue and discussion checks alone did not detect PR publication.
+- At `bbd5b30`, configured local CI passed 8 tests. At `8b96c53`, this review ran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/e24cbdfbb0f686af-JGFyTA/task.json` from the control workspace: 13 passed, 0 failed. This verifies the guard and regression tests before the documentation step.
 
 ## Implementation progress
 
 1. **Complete: Implement and test the bootstrap PR guard.** Discovery reuses a paginated open/closed/merged PR snapshot for refinement candidates. Dispatch and publication each read fresh PR data and use the same branch and closing-reference matcher. Stale jobs stop before launch or publication, and incomplete PR lookup data does not clear the guard. Existing issue/discussion checks and open-only implementation checks remain in place.
-   - Configured local CI before committing the step: 13 passed, 0 failed (`node --test bootstrap/factory.test.mjs`).
-2. **Next: Update documentation.** Update the trigger in `bootstrap/README.md` and add a bootstrap-specific explanation to `knowledge-base/flows/refinement.md`. Describe the three checks, why closing a PR does not re-enable refinement, and the limit of observable links. Keep the general workflow distinct from the bootstrap behavior. Update the entry metadata and `knowledge-base/log.md` per the knowledge-base authoring guide.
-3. Rerun configured local CI after the documentation changes and record evidence here. Verify that the final diff stays in scope and the checkout is clean with the plan committed.
+2. **Complete: Document the bootstrap PR guard.** Updated the [bootstrap trigger and guard](../../bootstrap/README.md#refinement-pr-guard) and added a [bootstrap-only note](../../knowledge-base/flows/refinement.md#bootstrap-pr-guard) without changing the general workflow. Reviewed the matching rules, the three checks, and the observable-history limit against the poller code. Updated the entry's metadata and the [knowledge-base change log](../../knowledge-base/log.md).
+   - Configured local CI with the documentation changes before commit: `node --test bootstrap/factory.test.mjs` passed all 13 tests (0 failed). Rerun configured CI on the committed checkout and report that result and checkout status in the workflow result.
 
 ## Regression coverage
 
