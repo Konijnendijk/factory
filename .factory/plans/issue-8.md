@@ -10,8 +10,8 @@ The [owner clarification](https://github.com/Konijnendijk/factory/issues/8#issue
 
 1. **Complete — Share PR command and author recognition.** Discovery and `checkedComment` use the same parser and router. The polling account can use `/factory` but not `@BOT`, and Factory-marked output is excluded from slash input. Discovery uses issue snapshots for PR labels and state regardless of comment source, including review-only PRs. The creation-time window, source-qualified job keys, write-or-higher checks, body hash, and branch guards are unchanged.
 2. **Complete — Verify dispatch and publication for both workflows.** Offline tests exercise the real `prepare` and `publish` functions and GitHub permission check. The tests fake GitHub requests, Git, task writes, and publication-time CI. Importing the functions does not start the poller.
-3. **Next — Document the bootstrap commands.** Update `bootstrap/README.md` with both slash forms, their PR eligibility and supported comment sources, the exact first-token rule, shared-account use with the existing write-or-higher permission requirement, and legacy `@BOT` self-filtering. Explain that an edit before discovery can introduce a command, but edits and repeat polls do not replay it.
-4. **Reassess before publication.** Review commits since `task.start` against the acceptance criteria and rerun configured local CI from the control workspace. Ensure the final plan is committed and the task checkout is clean.
+3. **Complete — Document the bootstrap commands.** `bootstrap/README.md` describes both slash forms, PR eligibility, comment sources, the exact first-token rule, shared-account use with write-or-higher access, Factory-generated comment exclusion, and unchanged `@BOT` self-filtering. It distinguishes edits before first discovery from later edits and repeated polls, which do not replay commands.
+4. **Reassess before publication.** Review the README against the implementation and rerun configured local CI from the control workspace. Ensure the final plan is committed and the task checkout is clean.
 
 ## Tests and evidence
 
@@ -20,7 +20,7 @@ The [owner clarification](https://github.com/Konijnendijk/factory/issues/8#issue
 - **Component — dispatch and publication with faked external effects:** Both PR conversation and inline review commands from the polling account prepare with write permission. Feedback runs simulated CI, pushes to the existing branch, and updates its acknowledgement; conversion creates an issue. Below-write and Factory-marked input do not prepare or acknowledge work. After preparation, permission revocation, a new marker, a body edit that still routes, removing the feedback PR's `factory-managed` label, or reopening the conversion PR prevents publication. Keep tests in `bootstrap/factory.test.mjs`, the configured suite.
 - **Baseline:** At `bbd5b30544b6900cd6d5d0c424fde239e112edfc`, discovery and `checkedComment` both filtered the polling account, and the router only accepted `@BOT`. Configured local CI passed 8 tests.
 - **Checkpoint at `93b5824`:** Configured local CI passed 10 tests covering routing and discovery. The checkout was clean and `git diff --check` reported no whitespace errors.
-- **Prepare and publish checkpoint:** Ran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/b5288a1ce311da25-fJ3Xpo/task.json` from the control workspace before committing: 42 passed, 0 failed. The README still describes mention-only triggers and dedicated-account setup.
+- **Checkpoint at `3e80fb1`:** Reviewed both commits since `task.start`. Routing, discovery, and the prepare and publish gates cover the behavior above; `git diff --check` reported no whitespace errors. Reran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/b5288a1ce311da25-fJ3Xpo/task.json` from the control workspace on the clean checkout: 42 passed, 0 failed. The README still describes mention-only triggers and dedicated-account setup.
 
 ## Knowledge-base updates
 
