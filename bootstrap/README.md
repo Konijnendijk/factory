@@ -1,0 +1,41 @@
+# Factory bootstrap
+
+Four [BB workflows](workflows/) implement the [knowledge-base flows](../knowledge-base/flows/index.md). This bootstrap is the first Factory: it runs against this repository to build the full implementation. No webhook receiver, public endpoint, or GitHub Action is needed. A Node poller calls `gh` for GitHub state, launches BB workflow runs, and applies their results. Agents can only draft or work in a local job checkout by convention; the poller performs publication and re-runs local CI before pushing.
+
+| Workflow | Trigger | Result |
+| --- | --- | --- |
+| [`refinement`](workflows/refinement.js) | Open `factory-managed` issue with neither `pending-questions` nor `ready-for-implementation` | Post questions and add `pending-questions`, or add `ready-for-implementation`. Remove `pending-questions` after answering to request a new assessment. |
+| [`implementation`](workflows/implementation.js) | Open `factory-managed` + `ready-for-implementation` issue with no open PR closing it (or on its `factory/issue-N` branch) | Plan, implement and run CI in steps. Open a `factory-managed` PR with `Closes #N`, then remove `ready-for-implementation` from the issue. |
+| [`pr-comments`](workflows/pr-comments.js) | New comment starting with `@BOT` on an open `factory-managed` PR | Acknowledge the comment, reuse the implementation loop, push to the existing PR branch, and edit the acknowledgement with the result. |
+| [`spec-to-issues`](workflows/spec-to-issues.js) | New comment starting with `@BOT spec-to-issues` on a closed PR | Read newly added Markdown from the PR and create `factory-managed` issues if it introduced a spec. |
+
+## Setup
+
+1. Use a **dedicated, persistent BB thread** in a control checkout that contains `bootstrap/`. Enable the plugin with `bb plugin enable workflows` if needed. Workers inherit the origin thread's provider, model, and permissions; they need shell/file access to that checkout. Install Node.js 20+, Git, and `gh` on the host (also Git Bash on Windows), and configure Git commit identity.
+2. Authenticate `gh` on GitHub.com as a dedicated Factory identity with repository access to read collaboration permissions, manage issues and labels, create PRs, and push topic branches. Commands must come from **another** account with write access or higher in the repository. Create the three labels in the table. Use branch protection; the poller never merges.
+3. The poller uses this repository's checked-in [`.factory/config.json`](../.factory/config.json) by default. It contains the local CI commands and points to [Factory guidance](../.factory/guidance/) and the shared GitHub [issue](../.github/ISSUE_TEMPLATE/factory.md) and [PR](../.github/pull_request_template.md) templates. Once these files are on the default branch, GitHub offers **Factory work item** in the new-issue chooser and pre-fills new PRs. The configured local CI expects `bootstrap/` to be on the target base branch. To use another config, pass `--config <path>`. Issue type comes from the GitHub type, `type:<name>`, or a mapped label. `task` is for scoped repository changes; `spec` is for authoring or revising a specification. Unmatched types use `default`. `bot` defaults to the authenticated `gh` handle.
+4. From the BB thread context, validate the sources and preview the current candidates without writing anything:
+
+   ```sh
+   node bootstrap/factory.mjs --validate
+   node bootstrap/factory.mjs
+   ```
+
+5. Start the poller only when ready to enable GitHub writes:
+
+   ```sh
+   node bootstrap/factory.mjs --apply --watch
+   ```
+
+   `--apply` without `--watch` does one tick and exits. You can use that form in a scheduled BB **agent** automation targeting the persistent thread: `bb automation create --project <project-id> --name 'Factory poll' --cron '*/2 * * * *' --timezone UTC --target-thread <thread-id> --prompt 'Run node bootstrap/factory.mjs --apply once, report any errors, and do not take any other action.'` A server-side script automation does not supply the origin thread context that `bb workflows run` needs. Do not run a scheduled tick and `--watch` together. BB completion notices are informational; the next poll consumes the result.
+
+## Polling and recovery
+
+- Dry run shows current issue candidates and the last five minutes of PR conversation and inline review comments. Live polling starts at the first live tick, not at repository history. It polls paginated endpoints, uses timestamps and IDs to avoid replay, and does not retrigger edited comments. Author permissions and current state are checked before dispatch. Polling observes current snapshots, not every transient webhook event.
+- The poller processes one job at a time. The ignored `bootstrap/.factory-local/` directory contains the queue, run IDs, task snapshots and isolated Git clones. Keep it between runs. Use the same checkout and origin thread; do not archive the thread while work is in flight.
+- Successful runs are applied on a later tick. Failed jobs are visible in `bootstrap/.factory-local/state.json`. Stop the watch process and run `node bootstrap/factory.mjs --apply --retry '<job-key>'` to retry. A publication retry reuses the saved result; a new worker attempt gets a fresh checkout. If a job is `dispatching` after an interrupted launch, inspect `bb workflows list` and adopt the matching run with `--retry '<job-key>' --adopt '<run-id>'`. Retry without `--adopt` only after confirming that no matching BB run started. Remove `bootstrap/.factory-local/poll.lock` only after confirming that no poll process is alive.
+- Fork feedback is not applied. Publication requires a clean clone, actual implementation changes, a committed plan, passing configured checks, and an unchanged destination branch tip. The default implementation limit is six steps (`maxSteps`); large or incomplete spec inputs fail explicitly rather than publishing a partial batch. The bot does not post tokens or raw failure output to PRs.
+
+Only enable this in a repository whose code and write access you trust. Local CI executes repository code, and BB workers can access whatever their host permissions allow. Use an isolated host or account with least-privilege credentials; prompts are not a sandbox.
+
+Tests: `node --test bootstrap/factory.test.mjs`.
