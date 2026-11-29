@@ -38,7 +38,7 @@ export function command(exe, args, { cwd, input, bb = false } = {}) {
     args = ['-c', 'exec "$@"', 'bb', exe, ...args];
     env.MSYS2_ARG_CONV_EXCL = '*';
   }
-  const result = spawnSync(launch, args, { cwd, input, env, encoding: 'utf8', timeout: 300_000, maxBuffer: 32 * 1024 * 1024 });
+  const result = spawnSync(launch, args, { cwd, input, env, encoding: 'utf8', timeout: 300_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true });
   if (result.error) throw result.error;
   // Some BB Windows builds abort in libuv teardown *after* writing the CLI envelope.
   const teardown = bb && process.platform === 'win32' && /^Assertion failed: !\(handle->flags & UV_HANDLE_CLOSING\), file src\\win\\async\.c, line \d+\s*$/.test(result.stderr);
