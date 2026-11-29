@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { commentFlow, issueFlow, marker } from './core.mjs';
+import { commentFlow, issueFlow, marker, parseCommentCommand } from './core.mjs';
 import { discover, getSpecs } from './github.mjs';
 
 const tags = (...names) => names.map((name) => ({ name }));
@@ -20,15 +20,39 @@ test('issue routes honor labels, open state, and existing PRs', () => {
   assert.equal(issueFlow(pr), null);
 });
 
-test('comment routes distinguish feedback from closed PR spec conversion', () => {
-  const command = { body: '  @FACTORY-BOT spec-to-issues\nplease' };
-  const closed = { state: 'closed', labels: [] };
-  assert.equal(commentFlow(comment, pr, 'factory-bot'), 'pr-comments');
-  assert.equal(commentFlow(comment, { ...pr, labels: [] }, 'factory-bot'), null);
-  assert.equal(commentFlow(comment, closed, 'factory-bot'), null);
-  assert.equal(commentFlow(command, closed, 'factory-bot'), 'spec-to-issues');
-  assert.equal(commentFlow({ body: '@factory-bot2 spec-to-issues' }, closed, 'factory-bot'), null);
-  assert.equal(commentFlow({ body: 'thanks @factory-bot spec-to-issues' }, closed, 'factory-bot'), null);
+const closedPR = { ...pr, state: 'closed', labels: [] };
+const route = (body, target, author = 'reviewer') =>
+  commentFlow(parseCommentCommand({ body, user: { login: author } }, 'factory-bot', 'maintainer'), target);
+
+test('legacy mentions keep case-insensitive matching, routing, and self filtering', () => {
+  const command = '  @FACTORY-BOT SPEC-TO-ISSUES\nplease';
+  assert.equal(route(comment.body, pr), 'pr-comments');
+  assert.equal(route(comment.body, { ...pr, labels: [] }), null);
+  assert.equal(route(comment.body, closedPR), null);
+  assert.equal(route(command, closedPR), 'spec-to-issues');
+  assert.equal(route(command, pr), 'pr-comments');
+  assert.equal(route('@factory-bot  ', pr), 'pr-comments');
+  assert.equal(route('@factory-bot2 spec-to-issues', closedPR), null);
+  assert.equal(route('thanks @factory-bot spec-to-issues', closedPR), null);
+  assert.equal(route(comment.body, pr, 'MAINTAINER'), null);
+  assert.equal(route(command, closedPR, 'MAINTAINER'), null);
+});
+
+test('slash commands require an exact prefix, feedback text, and the right PR state', () => {
+  const feedback = '\t\n/factory\u00a0please correct the typo';
+  const conversion = '/factory\nSPEC-TO-ISSUES please';
+  assert.equal(route(feedback, pr, 'MAINTAINER'), 'pr-comments');
+  assert.equal(route(feedback, { ...pr, labels: [] }), null);
+  assert.equal(route(feedback, closedPR), null);
+  assert.equal(route(conversion, closedPR, 'MAINTAINER'), 'spec-to-issues');
+  assert.equal(route(conversion, pr), null);
+  assert.equal(route('/factory spec-to-issues-extra', pr), 'pr-comments');
+  assert.equal(route('/factory spec-to-issues-extra', closedPR), null);
+  for (const body of ['/factory', '/factory \n\t', '/factory-extra fix', 'thanks /factory fix', '/FACTORY fix']) {
+    assert.equal(route(body, pr), null, body);
+  }
+  assert.equal(route(`${feedback}\n\n${marker('pr-comments:issue:21')}\n`, pr, 'MAINTAINER'), null);
+  assert.equal(route(conversion, closedPR, null), null);
 });
 
 test('poll routes issue snapshots and both kinds of PR comments without replaying old commands', () => {
@@ -57,6 +81,58 @@ test('poll routes issue snapshots and both kinds of PR comments without replayin
   assert.deepEqual(jobs.map(({ key }) => key), [
     'spec-to-issues:issue:25', 'pr-comments:issue:21', 'pr-comments:review:31', 'refinement:1:2026-01-01T12:01:20Z',
   ]);
+});
+
+test('poll finds slash commands in both PR sources, including review-only PRs, without replay', () => {
+  const cursor = '2026-01-01T12:01:00Z';
+  const cutoff = '2026-01-01T12:02:00Z';
+  const overlap = '2026-01-01T12:01:59Z';
+  const later = '2026-01-01T12:03:00Z';
+  const url = (kind, number) => `https://api.github.com/repos/example/example/${kind}/${number}`;
+  const c = { user: { login: 'MAINTAINER' }, created_at: cursor };
+  const feedback = '/factory please correct the typo';
+  const conversion = '/factory spec-to-issues please';
+  const generated = marker('pr-comments:issue:21');
+  const conversation = [
+    { ...c, id: 21, issue_url: url('issues', 3), body: feedback },
+    { ...c, id: 22, issue_url: url('issues', 4), body: conversion, updated_at: overlap }, // Edited before first discovery.
+    { ...c, id: 23, issue_url: url('issues', 7), body: feedback }, // Ordinary issue.
+    { ...c, id: 24, issue_url: url('issues', 3), body: '@FACTORY-BOT fix' },
+    { ...c, id: 25, issue_url: url('issues', 3), body: `${feedback}\n\n${generated}` },
+    { ...c, id: 26, issue_url: url('issues', 3), body: feedback, created_at: '2026-01-01T12:00:59Z', updated_at: overlap },
+    { ...c, id: 27, issue_url: url('issues', 3), body: feedback, created_at: cutoff },
+  ];
+  const reviews = [
+    { ...c, id: 21, pull_request_url: url('pulls', 5), body: feedback },
+    { ...c, id: 22, pull_request_url: url('pulls', 6), body: conversion },
+    { ...c, id: 24, pull_request_url: url('pulls', 5), body: '@FACTORY-BOT fix' },
+    { ...c, id: 25, pull_request_url: url('pulls', 6), body: `${conversion}\n\n${generated}` },
+    { ...c, id: 26, pull_request_url: url('pulls', 5), body: '/factory-extra fix' },
+    { ...c, id: 27, pull_request_url: url('pulls', 5), body: feedback, user: null },
+    { ...c, id: 28, pull_request_url: url('pulls', 5), body: '@FACTORY-BOT fix', user: { login: 'reviewer' } },
+    { ...c, id: 29, pull_request_url: url('pulls', 5), body: feedback, created_at: overlap },
+  ];
+  const fake = {
+    pages(path) {
+      if (path.startsWith('issues?')) return [];
+      if (path.startsWith('issues/comments')) return conversation;
+      assert.match(path, /^pulls\/comments/);
+      return reviews;
+    },
+    // Review-only PRs 5 and 6 have their labels/state read here, not from PR details.
+    issue: (number) => ({ 3: pr, 4: closedPR, 5: pr, 6: closedPR, 7: issue })[number],
+  };
+  const identity = { bot: 'factory-bot', login: 'maintainer' };
+  const jobs = discover(fake, { ...identity, cursor, since: cursor, cutoff });
+  assert.deepEqual(jobs.map(({ number, key }) => [number, key]), [
+    [3, 'pr-comments:issue:21'], [5, 'pr-comments:review:21'],
+    [4, 'spec-to-issues:issue:22'], [6, 'spec-to-issues:review:22'],
+    [5, 'pr-comments:review:28'], [5, 'pr-comments:review:29'],
+  ]);
+  // Both API feeds can return the same comments during the next poll, including edits.
+  Object.assign(reviews.at(-1), { body: '/factory revised feedback', updated_at: cutoff });
+  const next = discover(fake, { ...identity, cursor: cutoff, since: overlap, cutoff: later });
+  assert.deepEqual(next.map(({ key }) => key), ['pr-comments:issue:27']);
 });
 
 test('spec materialization only reads added Markdown blobs and rejects incomplete lists', () => {

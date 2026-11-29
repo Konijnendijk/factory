@@ -4,7 +4,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
-import { bbJSON, command, commentFlow, flows, ghJSON, git, issueFlow, labels, marker, runChecks } from './core.mjs';
+import { bbJSON, command, commentFlow, flows, ghJSON, git, issueFlow, labels, marker, parseCommentCommand, runChecks } from './core.mjs';
 import { discover, getSpecs, github, issueBranch, removeLabel } from './github.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -57,7 +57,7 @@ function configuration(path) {
 
 function checkedComment(gh, job, pr, cfg, login) {
   const c = gh.getComment(job.source, job.commentId);
-  if (!c.user || c.user.login.toLowerCase() === login.toLowerCase() || commentFlow(c, pr, cfg.bot) !== job.flow) return null;
+  if (commentFlow(parseCommentCommand(c, cfg.bot, login), pr) !== job.flow) return null;
   return gh.canCommand(c.user.login) ? c : null;
 }
 
