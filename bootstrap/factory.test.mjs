@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { commentFlow, issueFlow, marker } from './core.mjs';
-import { discover, getSpecs } from './github.mjs';
+import { tick } from './factory.mjs';
+import { discover, getSpecs, github } from './github.mjs';
 
 const tags = (...names) => names.map((name) => ({ name }));
 const issue = { state: 'open', labels: tags('factory-managed') };
@@ -51,13 +53,119 @@ test('poll routes issue snapshots and both kinds of PR comments without replayin
       return [{ ...c, id: 31, pull_request_url: 'https://api.github.com/repos/example/example/pulls/3' }];
     },
     issue: (number) => ({ 3: pr, 4: issue, 5: { ...pr, state: 'closed' } })[number],
-    openPRs: () => [2], linkedPR: (number, linked) => linked.includes(number),
+    openPRs: () => [2], allPRs: () => [2], linkedPR: (number, linked) => linked.includes(number),
   };
   const jobs = discover(fake, { bot: 'factory-bot', login: 'factory-bot', cursor, since: cursor, cutoff });
   assert.deepEqual(jobs.map(({ key }) => key), [
     'spec-to-issues:issue:25', 'pr-comments:issue:21', 'pr-comments:review:31', 'refinement:1:2026-01-01T12:01:20Z',
   ]);
 });
+
+const cfg = { repo: 'example/example', bot: 'factory-bot' };
+const poll = { ...cfg, login: cfg.bot, cursor: '2026-01-01T12:01:00Z', since: '2026-01-01T12:00:59Z', cutoff: '2026-01-01T12:02:00Z' };
+const snapshot = (number, item = issue) => ({ ...item, number, updated_at: poll.cursor, title: 'Work item', body: 'Issue description' });
+const closingRef = (number, repo = cfg.repo) => ({ number, repository: { nameWithOwner: repo } });
+const pull = (number, state, { branch = 'feature', refs = [], moreRefs = false } = {}) => ({
+  number, state, headRefName: branch, closingIssuesReferences: { nodes: refs, pageInfo: { hasNextPage: moreRefs } },
+});
+
+function fakeGitHub(issues, prs = [], { incomplete = false } = {}) {
+  const queries = [];
+  const writes = [];
+  const gh = github(cfg.repo, (args, body) => {
+    assert.equal(args[0], 'api');
+    const base = `repos/${cfg.repo}/`;
+    if (args[1] === 'graphql') {
+      assert.deepEqual(args.slice(2, 4), ['--paginate', '--slurp']);
+      assert.match(args[5], /after: \$endCursor/);
+      const states = /states: (.+?), first:/.exec(args[5])[1];
+      assert.ok(['OPEN', '[OPEN, CLOSED, MERGED]'].includes(states));
+      queries.push(states);
+      const visible = prs.filter(({ state }) => states.includes(state));
+      const page = (nodes, hasNextPage) => ({ data: { repository: { pullRequests: { nodes, pageInfo: { hasNextPage } } } } });
+      return visible.length > 1 ? [page(visible.slice(0, 1), true), page(visible.slice(1), incomplete)] : [page(visible, incomplete)];
+    }
+    if (args[1] === '--method') {
+      writes.push({ method: args[2], path: args[3], body });
+      return {};
+    }
+    const path = args.at(-1);
+    if (path === `${base}issues?state=open&per_page=100`) return [issues];
+    const item = /^issues\/(\d+)$/.exec(path.slice(base.length));
+    if (item) return issues.find(({ number }) => number === Number(item[1]));
+    assert.match(path.slice(base.length), /^(?:issues(?:\/\d+)?|pulls)\/comments\?/);
+    return [[]];
+  });
+  return { gh, queries, writes };
+}
+
+// Keep the discovery window from advancing, so only the queued or running job is processed.
+function tickJob(gh, job, workflow = () => assert.fail('Unexpected BB workflow call')) {
+  const state = { cursor: '9999-01-01T00:00:00Z', jobs: { [job.key]: job } };
+  tick(gh, cfg, poll.login, state, { save() {}, workflow });
+}
+
+test('discovery blocks refinement for matching PRs in every state but implementation only for open PRs', () => {
+  const issues = [snapshot(1), snapshot(2), snapshot(3), snapshot(4), snapshot(5, ready), snapshot(6, ready), snapshot(7, ready)];
+  const { gh, queries } = fakeGitHub(issues, [
+    pull(11, 'OPEN', { branch: 'factory/issue-1' }),
+    pull(12, 'CLOSED', { branch: 'factory/issue-2' }),
+    pull(13, 'MERGED', { refs: [closingRef(3, 'Example/Example'), closingRef(6)] }),
+    pull(14, 'OPEN', { branch: 'factory/issue-40', refs: [closingRef(4, 'other/example')] }),
+    pull(15, 'OPEN', { refs: [closingRef(5)] }),
+    pull(16, 'CLOSED', { refs: [closingRef(7)] }),
+  ]);
+  assert.deepEqual(discover(gh, poll).map(({ flow, number }) => [flow, number]), [
+    ['refinement', 4], ['implementation', 6], ['implementation', 7],
+  ]);
+  assert.deepEqual(queries, ['OPEN', '[OPEN, CLOSED, MERGED]']);
+});
+
+test('discovery does not infer a missing PR from an incomplete lookup', () => {
+  const issues = [snapshot(1)];
+  const prs = [pull(10, 'CLOSED', { moreRefs: true })];
+  assert.throws(() => discover(fakeGitHub(issues, prs).gh, poll), /closing references/);
+  assert.throws(() => discover(fakeGitHub(issues, [], { incomplete: true }).gh, poll), /incomplete PR list/);
+});
+
+test('a matching PR opened after queueing stops refinement before dispatch', () => {
+  const prs = [];
+  const { gh, queries, writes } = fakeGitHub([snapshot(1)], prs);
+  const [job] = discover(gh, poll);
+  job.status = 'queued';
+  prs.push(pull(10, 'CLOSED', { branch: 'factory/issue-1' }));
+  gh.comments = () => assert.fail('Stale job must stop before preparing a task');
+  tickJob(gh, job);
+  assert.equal(job.status, 'done');
+  assert.match(job.message, /No longer eligible/);
+  assert.equal(job.task, null);
+  assert.deepEqual(queries, ['[OPEN, CLOSED, MERGED]', '[OPEN, CLOSED, MERGED]']);
+  assert.deepEqual(writes, []);
+});
+
+for (const [decision, prState] of [['questions', 'OPEN'], ['ready', 'MERGED']]) {
+  test(`a PR opened during refinement prevents publishing a ${decision} result`, () => {
+    const item = snapshot(1);
+    const prs = [];
+    const { gh, queries, writes } = fakeGitHub([item], prs);
+    const [job] = discover(gh, poll);
+    const hash = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+    Object.assign(job, {
+      status: 'running', runId: 'test-run',
+      prepared: { subject: { title: item.title, bodyHash: hash(item.body), discussion: hash('[]') } },
+    });
+    prs.push(pull(10, prState, { refs: [closingRef(1)] }));
+    tickJob(gh, job, (args) => {
+      assert.deepEqual(args, ['workflows', 'status', 'test-run', '--json']);
+      return { status: 'succeeded', result: { decision, body: 'Can you clarify?' } };
+    });
+    assert.equal(job.status, 'done');
+    assert.equal(job.message, 'Already has matching PR #10');
+    assert.equal(job.result, undefined);
+    assert.deepEqual(queries, ['[OPEN, CLOSED, MERGED]', '[OPEN, CLOSED, MERGED]']);
+    assert.deepEqual(writes, []);
+  });
+}
 
 test('spec materialization only reads added Markdown blobs and rejects incomplete lists', () => {
   const fake = {
