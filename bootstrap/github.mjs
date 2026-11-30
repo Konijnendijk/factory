@@ -47,7 +47,11 @@ export function github(repo, request = ghJSON) {
   const editComment = (id, body) => write('PATCH', `issues/comments/${id}`, { body });
   const permission = (login) => api(`collaborators/${encodeURIComponent(login)}/permission`).permission;
   const canCommand = (login) => ['admin', 'maintain', 'write'].includes(permission(login));
-  const getComment = (source, id) => api(`${source === 'review' ? 'pulls' : 'issues'}/comments/${id}`);
+  const getComment = (source, id) => {
+    // Review summaries have their own PR-scoped endpoint, not an issue comment ID.
+    if (source !== 'issue' && source !== 'review') throw new Error(`Unsupported comment source: ${source}`);
+    return api(`${source === 'review' ? 'pulls' : 'issues'}/comments/${id}`);
+  };
   const statusComment = (number, login, key, text) => {
     const tag = marker(key);
     const existing = comments(number).find((c) => c.user?.login?.toLowerCase() === login.toLowerCase() && c.body?.split(/\r?\n/).includes(tag));
@@ -59,6 +63,43 @@ export function github(repo, request = ghJSON) {
 
 export const issueBranch = (number) => `factory/issue-${number}`;
 
+function discoverReviewCommands(gh, route, inWindow) {
+  const jobs = [];
+  const seen = new Set();
+  // The comment feeds cannot identify PRs with a summary-only review. List PRs
+  // independently, including closed PRs that can request spec conversion.
+  for (const pr of gh.pages('pulls?state=all&per_page=100')) {
+    if (pr.state !== 'closed' && (pr.state !== 'open' || !labels(pr).has('factory-managed'))) continue;
+    const number = pr.number;
+    const eligibleFlow = (message) => {
+      const flow = route(message, pr);
+      return flow && gh.canCommand(message.user.login) ? flow : null;
+    };
+    for (const review of gh.pages(`pulls/${number}/reviews?per_page=100`)) {
+      const reviewId = review.id;
+      const time = Date.parse(review.submitted_at);
+      if (!Number.isSafeInteger(reviewId) || reviewId < 1 || review.state === 'PENDING' || !inWindow(time)) continue;
+      const key = `pr-review:${number}:${reviewId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const flow = eligibleFlow(review);
+      if (flow) {
+        jobs.push({ time, job: { flow, number, reviewId, commentId: reviewId, source: 'review-summary', key } });
+        continue;
+      }
+      // Look up comments by review ID: draft inline comments may predate the polling window.
+      const inline = gh.pages(`pulls/${number}/reviews/${reviewId}/comments?per_page=100`);
+      for (const comment of inline.sort((a, b) => a.id - b.id)) {
+        const flow = eligibleFlow(comment);
+        if (!flow) continue;
+        jobs.push({ time, job: { flow, number, reviewId, commentId: comment.id, source: 'review', key } });
+        break;
+      }
+    }
+  }
+  return jobs;
+}
+
 export function discover(gh, { bot, login, cursor, since, cutoff }) {
   const issues = gh.pages('issues?state=open&per_page=100').map((issue) => ({ issue, flow: issueFlow(issue) }));
   const open = issues.some(({ flow }) => flow === 'implementation') ? gh.openPRs() : [];
@@ -69,12 +110,18 @@ export function discover(gh, { bot, login, cursor, since, cutoff }) {
   });
   const comments = [
     ...gh.pages(`issues/comments?per_page=100&since=${encodeURIComponent(since)}`).filter((c) => /\/issues\/\d+$/.test(c.issue_url ?? '')).map((c) => ({ ...c, source: 'issue' })),
-    ...gh.pages(`pulls/comments?per_page=100&since=${encodeURIComponent(since)}`).map((c) => ({ ...c, source: 'review' })),
+    // A linked inline comment follows its review's submission window, not this feed's creation window.
+    ...gh.pages(`pulls/comments?per_page=100&since=${encodeURIComponent(since)}`).filter((c) => c.pull_request_review_id == null).map((c) => ({ ...c, source: 'review' })),
   ];
+  const start = Date.parse(cursor);
+  const end = Date.parse(cutoff);
+  const inWindow = (time) => start <= time && time < end;
+  const route = (message, pr) => commentFlow(parseCommentCommand(message, bot, login), pr);
   const prCache = new Map();
-  const commandJobs = comments.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id).flatMap((c) => {
+  const commandJobs = comments.flatMap((c) => {
     // Only new comments trigger work; edits don't replay a command.
-    if (c.created_at < cursor || c.created_at >= cutoff) return [];
+    const time = Date.parse(c.created_at);
+    if (!inWindow(time)) return [];
     const command = parseCommentCommand(c, bot, login);
     if (!command) return [];
     const url = c.source === 'review' ? c.pull_request_url : c.issue_url;
@@ -87,9 +134,10 @@ export function discover(gh, { bot, login, cursor, since, cutoff }) {
     }
     const pr = prCache.get(number);
     const flow = pr && commentFlow(command, pr);
-    return flow ? [{ flow, number, commentId: c.id, source: c.source, key: `${flow}:${c.source}:${c.id}` }] : [];
+    return flow ? [{ time, job: { flow, number, commentId: c.id, source: c.source, key: `${flow}:${c.source}:${c.id}` } }] : [];
   });
-  return [...commandJobs, ...issueJobs];
+  const reviewJobs = discoverReviewCommands(gh, route, inWindow);
+  return [...commandJobs, ...reviewJobs].sort((a, b) => a.time - b.time || a.job.commentId - b.job.commentId).map(({ job }) => job).concat(issueJobs);
 }
 
 export function getSpecs(gh, pr) {

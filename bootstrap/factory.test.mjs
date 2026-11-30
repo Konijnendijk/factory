@@ -73,6 +73,7 @@ test('poll routes issue snapshots and both kinds of PR comments without replayin
         { ...c, id: 25, issue_url: prURL(5), body: '@factory-bot spec-to-issues', created_at: '2026-01-01T12:01:00Z' },
         { ...c, id: 26, issue_url: prURL(3), created_at: '2026-01-01T12:02:00Z' },
       ];
+      if (path === 'pulls?state=all&per_page=100') return [];
       assert.match(path, /^pulls\/comments/);
       return [{ ...c, id: 31, pull_request_url: 'https://api.github.com/repos/example/example/pulls/3' }];
     },
@@ -118,6 +119,7 @@ test('poll finds slash commands in both PR sources, including review-only PRs, w
     pages(path) {
       if (path.startsWith('issues?')) return [];
       if (path.startsWith('issues/comments')) return conversation;
+      if (path === 'pulls?state=all&per_page=100') return [];
       assert.match(path, /^pulls\/comments/);
       return reviews;
     },
@@ -396,6 +398,7 @@ function fakeGitHub(issues, prs = [], { incomplete = false } = {}) {
     }
     const path = args.at(-1);
     if (path === `${base}issues?state=open&per_page=100`) return [issues];
+    if (path === `${base}pulls?state=all&per_page=100`) return [[]];
     const item = /^issues\/(\d+)$/.exec(path.slice(base.length));
     if (item) return issues.find(({ number }) => number === Number(item[1]));
     assert.match(path.slice(base.length), /^(?:issues(?:\/\d+)?|pulls)\/comments\?/);
@@ -409,6 +412,116 @@ function tickJob(gh, job, workflow = () => assert.fail('Unexpected BB workflow c
   const state = { cursor: '9999-01-01T00:00:00Z', jobs: { [job.key]: job } };
   tick(gh, cfg, poll.login, state, { save() {}, workflow });
 }
+
+function reviewDiscovery(responses, permissions = { maintainer: 'write' }) {
+  const checkedAuthors = [];
+  const gh = github(cfg.repo, (args) => {
+    assert.equal(args[0], 'api');
+    const path = args.at(-1).replace(`repos/${cfg.repo}/`, '');
+    const permission = /^collaborators\/([^/]+)\/permission$/.exec(path);
+    if (permission) {
+      assert.equal(args.length, 2);
+      checkedAuthors.push(permission[1]);
+      assert.ok(Object.hasOwn(permissions, permission[1]), `Unexpected permission check: ${permission[1]}`);
+      return { permission: permissions[permission[1]] };
+    }
+    assert.deepEqual(args.slice(1, -1), ['--paginate', '--slurp']);
+    if (path.startsWith('issues?state=open') || path.startsWith('issues/comments?')) return [[]];
+    const endpoint = path.replace(/&since=.*$/, '');
+    if (endpoint === 'pulls/comments?per_page=100' && !Object.hasOwn(responses, endpoint)) return [[]];
+    assert.ok(Object.hasOwn(responses, endpoint), `Unexpected request: ${path}`);
+    return responses[endpoint];
+  });
+  return { gh, checkedAuthors };
+}
+
+const submittedReview = (id, body, extra) => ({ id, body, state: 'COMMENTED', user: { login: 'maintainer' }, submitted_at: poll.cursor, ...extra });
+
+test('poll uses review submission time, ignores pending reviews, and does not replay edits', () => {
+  const draft = submittedReview(101, '/factory wait for submission', { state: 'PENDING' });
+  const draftInline = {
+    id: 201, body: '/factory fix the draft finding', user: draft.user, pull_request_review_id: draft.id,
+    pull_request_url: `https://api.github.com/repos/${cfg.repo}/pulls/3`, created_at: poll.cursor,
+  };
+  const old = submittedReview(105, '/factory an edited old review', { submitted_at: poll.since, updated_at: poll.cursor });
+  const { gh } = reviewDiscovery({
+    'pulls?state=all&per_page=100': [[{ ...pr, number: 3 }]],
+    'pulls/comments?per_page=100': [[draftInline, { ...draftInline, id: 202, pull_request_review_id: 999 }]],
+    'pulls/3/reviews?per_page=100': [[draft, submittedReview(102, '/factory missing submission', { submitted_at: null }), old], [
+      submittedReview(103, '/factory at the cutoff', { state: 'DISMISSED', submitted_at: poll.cutoff }),
+    ]],
+    'pulls/3/reviews/101/comments?per_page=100': [[
+      { ...draftInline, id: 199, body: 'A plain inline finding.' },
+      { ...draftInline, id: 200, body: 'Another plain inline finding.' },
+    ], [draftInline]],
+  });
+  assert.deepEqual(discover(gh, poll), []);
+
+  // The next poll sees the submitted review even though the inline command predates it.
+  Object.assign(draft, { state: 'COMMENTED', submitted_at: poll.cutoff, body: 'Please see the inline comment.' });
+  const next = { ...poll, cursor: poll.cutoff, since: '2026-01-01T12:01:59Z', cutoff: '2026-01-01T12:03:00Z' };
+  const jobs = discover(gh, next);
+  assert.deepEqual(jobs, [
+    { flow: 'pr-comments', number: 3, reviewId: 103, commentId: 103, source: 'review-summary', key: 'pr-review:3:103' },
+    { flow: 'pr-comments', number: 3, reviewId: 101, commentId: 201, source: 'review', key: 'pr-review:3:101' },
+  ]);
+  assert.deepEqual(discover(gh, next), jobs);
+  Object.assign(draft, { body: '/factory now in the summary too', updated_at: next.cutoff });
+  const revised = discover(gh, next).find(({ reviewId }) => reviewId === 101);
+  assert.equal(revised.key, jobs[1].key);
+  assert.equal(revised.source, 'review-summary');
+  assert.deepEqual(discover(gh, { ...next, cursor: next.cutoff, cutoff: '2026-01-01T12:04:00Z' }), []);
+});
+
+test('poll selects one eligible authorized message per review across summary and inline commands', () => {
+  const mixed = submittedReview(101, '/factory handle this review');
+  const inline = (id, review, body, login = 'maintainer') => ({
+    id, body, user: { login }, pull_request_review_id: review,
+    pull_request_url: `https://api.github.com/repos/${cfg.repo}/pulls/3`, created_at: poll.cursor,
+  });
+  const mention = inline(201, mixed.id, '@factory-bot fix this');
+  const { gh, checkedAuthors } = reviewDiscovery({
+    'pulls?state=all&per_page=100': [[{ ...pr, number: 3 }], [{ ...pr, number: 4 }]],
+    'pulls/comments?per_page=100': [[mention, inline(205, 102, '/factory also fix this')]],
+    'pulls/3/reviews?per_page=100': [[mixed], [mixed,
+      submittedReview(102, '@factory-bot fix this', { user: { login: 'reader' } }),
+      submittedReview(103, `/factory generated output\n${marker('pr-review:3:103')}`, { user: { login: cfg.bot } }),
+    ]],
+    'pulls/3/reviews/102/comments?per_page=100': [[
+      inline(205, 102, '/factory also fix this'), inline(202, 102, '/factory unauthorized', 'reader'),
+    ], [inline(204, 102, '@FACTORY-BOT handle this review'), inline(203, 102, '@factory-bot own output', cfg.bot)]],
+    'pulls/3/reviews/103/comments?per_page=100': [[inline(206, 103, '/factory not allowed', 'reader')]],
+    'pulls/4/reviews?per_page=100': [[submittedReview(101, '@factory-bot summary only')]],
+  }, { maintainer: 'write', reader: 'read' });
+  assert.deepEqual(discover(gh, poll), [
+    { flow: 'pr-comments', number: 3, reviewId: 101, commentId: 101, source: 'review-summary', key: 'pr-review:3:101' },
+    { flow: 'pr-comments', number: 4, reviewId: 101, commentId: 101, source: 'review-summary', key: 'pr-review:4:101' },
+    { flow: 'pr-comments', number: 3, reviewId: 102, commentId: 204, source: 'review', key: 'pr-review:3:102' },
+  ]);
+  assert.deepEqual(checkedAuthors, ['maintainer', 'reader', 'reader', 'maintainer', 'reader', 'maintainer']);
+});
+
+test('poll routes review spec conversion only on closed PRs', () => {
+  const conversion = '/factory spec-to-issues please';
+  const { gh } = reviewDiscovery({
+    'pulls?state=all&per_page=100': [[{ ...closedPR, number: 3 }, { ...pr, number: 4 }, { ...pr, number: 5, labels: [] }]],
+    'pulls/3/reviews?per_page=100': [[submittedReview(101, conversion), submittedReview(102, '/factory fix this')]],
+    'pulls/3/reviews/102/comments?per_page=100': [[
+      { id: 201, body: '@factory-bot spec-to-issues', user: { login: 'maintainer' }, pull_request_review_id: 102 },
+    ]],
+    'pulls/4/reviews?per_page=100': [[submittedReview(103, conversion)]],
+    'pulls/4/reviews/103/comments?per_page=100': [[]],
+  });
+  assert.deepEqual(discover(gh, poll), [
+    { flow: 'spec-to-issues', number: 3, reviewId: 101, commentId: 101, source: 'review-summary', key: 'pr-review:3:101' },
+    { flow: 'spec-to-issues', number: 3, reviewId: 102, commentId: 201, source: 'review', key: 'pr-review:3:102' },
+  ]);
+});
+
+test('review summary IDs do not fall back to the issue comment endpoint', () => {
+  const gh = github(cfg.repo, () => assert.fail('Unexpected GitHub request'));
+  assert.throws(() => gh.getComment('review-summary', 101), /Unsupported comment source/);
+});
 
 test('discovery blocks refinement for matching PRs in every state but implementation only for open PRs', () => {
   const issues = [snapshot(1), snapshot(2), snapshot(3), snapshot(4), snapshot(5, ready), snapshot(6, ready), snapshot(7, ready)];
