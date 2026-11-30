@@ -25,7 +25,7 @@ For PR #4, revise the spec to address the six inline comments grouped under [rev
 
 ## PR #4 review progress
 
-- [x] Revised the scope, requirements, design, acceptance criteria, and testing plan in the [spec](../../specs/python-app-skeletons.md). Preserved both minimum startup criteria and all non-goals. This change contains only the spec and this plan.
+- [x] Revised the scope, requirements, design, acceptance criteria, and testing plan in the [spec](../../specs/python-app-skeletons.md). Commit `7a27688` is the only implementation commit since the review baseline (`c3f8db9`) and changes only the spec and this plan. Both minimum startup criteria and all non-goals are unchanged.
 
 | Review request | Resolution in the spec |
 | --- | --- |
@@ -38,11 +38,7 @@ For PR #4, revise the spec to address the six inline comments grouped under [rev
 
 ### Verification and knowledge base
 
-- [x] Cross-checked the revised spec against all six comments. Validated the requirement links in the acceptance criteria and testing plan: both cover R1–R8, with clean and negative verification cases. The working diff passed `git diff --check`.
-- Run the configured local CI after committing and report the outcome in the workflow result. It checks the existing Node bootstrap. The proposed static and smoke checks are not implemented or run in this PR. The implementation must validate the nested Docker and image archive handoff before switching Factory's check.
+- [x] Cross-checked the revised spec against all six inline comments. Verified that the acceptance criteria and testing plan both cover R1–R8 and that their requirement links resolve. The committed review diff passed `git diff --check`.
+- [x] Reran configured local CI via `bootstrap/local-ci.mjs` from the control workspace after the spec revision: `node --test bootstrap/factory.test.mjs` passed (8 tests, 0 failures). Bootstrap code and CI configuration are unchanged.
+- Remaining work for this PR: none. The proposed static and smoke checks were not implemented or run. Before switching Factory's check, the future implementation must validate nested Docker and the image archive handoff.
 - Knowledge-base updates: none for this PR. Keep the separate coding style entry as follow-up work.
-
-### Review baseline
-
-- This review run started at `c3f8db9` (`task.start`). The checkout was clean with no commits after that point; the PR diff still contained only this plan and the standalone spec. The review requires new spec text; existing mentions of Behave and Ruff do not fully address it.
-- Ran the configured `bootstrap/local-ci.mjs` invocation from the control workspace on the review baseline: `node --test bootstrap/factory.test.mjs` passed (8 tests, 0 failures). Rerun after the spec revision.
