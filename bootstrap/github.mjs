@@ -11,6 +11,8 @@ const prQuery = (states) => `query($owner: String!, $name: String!, $endCursor: 
     }
   }
 }`;
+const openPRQuery = prQuery('OPEN');
+const allPRQuery = prQuery('[OPEN, CLOSED, MERGED]');
 
 export function github(repo, request = ghJSON) {
   const [owner, name] = repo.split('/');
@@ -18,17 +20,8 @@ export function github(repo, request = ghJSON) {
   const api = (path) => request(['api', base + path]);
   const pages = (path) => request(['api', '--paginate', '--slurp', base + path]).flat();
   const write = (method, path, body) => request(['api', '--method', method, base + path, ...(body === undefined ? [] : ['--input', '-'])], body);
-  const listPRs = (states) => {
-    const response = request(['api', 'graphql', '--paginate', '--slurp', '-f', `query=${prQuery(states)}`, '-f', `owner=${owner}`, '-f', `name=${name}`]);
-    const connections = response.map(({ data, errors }) => {
-      if (errors?.length) throw new Error('GitHub returned errors while listing PRs');
-      return data.repository.pullRequests;
-    });
-    if (connections.at(-1)?.pageInfo.hasNextPage !== false) throw new Error('GitHub returned an incomplete PR list');
-    return connections.flatMap(({ nodes }) => nodes);
-  };
-  const openPRs = () => listPRs('OPEN');
-  const allPRs = () => listPRs('[OPEN, CLOSED, MERGED]');
+  const openPRs = () => request(['api', 'graphql', '--paginate', '--slurp', '-f', `query=${openPRQuery}`, '-f', `owner=${owner}`, '-f', `name=${name}`])
+    .flatMap(({ data }) => data.repository.pullRequests.nodes);
   const linkedPR = (number, prs = openPRs()) => {
     const match = prs.find((pr) => pr.headRefName === issueBranch(number) ||
       pr.closingIssuesReferences.nodes.some((ref) => ref.number === number && ref.repository.nameWithOwner.toLowerCase() === repo.toLowerCase()));
@@ -36,6 +29,16 @@ export function github(repo, request = ghJSON) {
       throw new Error('A PR has more than 100 closing references; cannot safely rule out a match');
     }
     return match;
+  };
+  // Refinement must verify the full PR history before concluding that there is no match.
+  const allPRs = () => {
+    const response = request(['api', 'graphql', '--paginate', '--slurp', '-f', `query=${allPRQuery}`, '-f', `owner=${owner}`, '-f', `name=${name}`]);
+    const connections = response.map(({ data, errors }) => {
+      if (errors?.length) throw new Error('GitHub returned errors while listing PRs');
+      return data.repository.pullRequests;
+    });
+    if (connections.at(-1)?.pageInfo.hasNextPage !== false) throw new Error('GitHub returned an incomplete PR list');
+    return connections.flatMap(({ nodes }) => nodes);
   };
   const issue = (number) => api(`issues/${number}`);
   const pr = (number) => api(`pulls/${number}`);

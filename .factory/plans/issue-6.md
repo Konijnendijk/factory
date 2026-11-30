@@ -15,7 +15,21 @@ Apply the guard at issue discovery, before dispatch, and before publishing a ref
 
 1. **Complete: Implement and test the bootstrap PR guard.** Discovery reuses a paginated open/closed/merged PR snapshot for refinement candidates. Dispatch and publication each read fresh PR data and use the same branch and closing-reference matcher. Stale jobs stop before launch or publication, and incomplete PR lookup data does not clear the guard. Existing issue/discussion checks and open-only implementation checks remain in place.
 2. **Complete: Document the bootstrap PR guard.** Updated the [bootstrap trigger and guard](../../bootstrap/README.md#refinement-pr-guard) and added a [bootstrap-only note](../../knowledge-base/flows/refinement.md#bootstrap-pr-guard) without changing the general workflow. Reviewed the matching rules, the three checks, and the observable-history limit against the poller code. Updated the entry's metadata and the [knowledge-base change log](../../knowledge-base/log.md).
-3. **Complete: Review the implementation and documentation against the acceptance criteria and rerun configured local CI.** No implementation or CI fixes remain.
+3. **Complete: Review the original implementation and documentation against the acceptance criteria and rerun configured local CI.** The original change passed its checks before PR feedback.
+
+## PR #10 feedback: Resolve conflicts with `main`
+
+The [PR comment](https://github.com/Konijnendijk/factory/pull/10#issuecomment-7287459155) asks to resolve conflicts. Keep the issue #6 guard at all three stages and retain the `/factory` and legacy comment routing added by PR #9 on `main`. Resolve the overlap with a forward commit on `factory/issue-6`; do not merge or rewrite history.
+
+- Review found a clean starting checkout at `7dad150` (`task.start`), with no subsequent commits. The fetched `origin/main` is `1b97e19` and the common ancestor is `bbd5b30`.
+- A read-only three-tree preview (`git merge-tree bbd5b30 HEAD origin/main`) reports conflicts in `bootstrap/factory.mjs` (entry-point guard), `bootstrap/factory.test.mjs` (imports and test placement), and `bootstrap/github.mjs` (PR list construction). The README edits combine without conflict; keep both the refinement guard and the PR comment command documentation. No knowledge-base changes are needed for this feedback unless behavior changes.
+- Configured local CI on `7dad150` passed 13 tests (0 failed, 0 skipped) via `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/452ab395ffcad28f-Ha9mKB/task.json` from the control workspace. `git diff --check bbd5b30..HEAD` passed. These checks cover the starting branch, not its compatibility with `main`.
+
+**Complete: Remove the three overlaps with `main`.** Match `main`'s CLI entry-point guard, move refinement-only imports and fixtures outside PR #9's edited sections, and isolate the all-state GraphQL request from `main`'s open-only request block. The refinement guard still runs at discovery, dispatch, and publication and fails closed on incomplete historical data. Implementation still checks only open PRs for duplicates.
+
+- The read-only three-tree preview of the staged changes against `origin/main` (`1b97e19`, base `bbd5b30`) had no conflict markers. Both README sections survived. The offline suite on a temporary copy of the preview passed 47 tests (0 failed, 0 skipped), including refinement and legacy and `/factory` comment routing. No merge or history rewrite was performed.
+
+**Next: Reassess before marking the feedback ready.** Check the committed diff and the preview against `origin/main`. Use the post-commit configured local CI result to identify any remaining work.
 
 ## Regression coverage
 

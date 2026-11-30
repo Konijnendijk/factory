@@ -3,8 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { commentFlow, issueFlow, marker } from './core.mjs';
-import { tick } from './factory.mjs';
-import { discover, getSpecs, github } from './github.mjs';
+import { discover, getSpecs } from './github.mjs';
 
 const tags = (...names) => names.map((name) => ({ name }));
 const issue = { state: 'open', labels: tags('factory-managed') };
@@ -61,6 +60,82 @@ test('poll routes issue snapshots and both kinds of PR comments without replayin
   ]);
 });
 
+test('spec materialization only reads added Markdown blobs and rejects incomplete lists', () => {
+  const fake = {
+    pages: () => [
+      { status: 'added', filename: 'spec/one.MD', sha: '1' },
+      { status: 'renamed', filename: 'spec/two.md', sha: '2' },
+      { status: 'added', filename: 'src/main.js', sha: '3' },
+    ],
+    api(path) {
+      assert.equal(path, 'git/blobs/1');
+      return { encoding: 'base64', size: 4, content: 'c3BlYw==' };
+    },
+  };
+  assert.deepEqual(getSpecs(fake, { number: 2, changed_files: 3 }), [{ path: 'spec/one.MD', text: 'spec' }]);
+  assert.throws(() => getSpecs(fake, { number: 2, changed_files: 4 }), /incomplete/);
+  assert.throws(() => getSpecs(fake, { number: 2, changed_files: 3001 }), /3,000/);
+  assert.throws(() => marker('unsafe-->'), /Invalid/);
+});
+
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+const task = 'bootstrap/.factory-local/jobs/0123456789abcdef-AbCdEf/task.json';
+const run = (name, globals) => {
+  const source = readFileSync(new URL(`./workflows/${name}.js`, import.meta.url), 'utf8').replace(/^export const meta/, 'const meta');
+  return new AsyncFunction(...Object.keys(globals), source)(...Object.values(globals));
+};
+test('refinement rejects missing clarification and accepts a ready decision', async () => {
+  const args = { task };
+  const ready = { decision: 'ready', body: '' };
+  assert.deepEqual(await run('refinement', { args, agent: () => ready }), ready);
+  await assert.rejects(run('refinement', { args, agent: () => ({ decision: 'questions', body: ' ' }) }), /clarification/);
+});
+
+test('spec drafting fails closed instead of publishing a partial batch', async () => {
+  const args = { task };
+  const empty = { issues: [], error: '' };
+  assert.deepEqual(await run('spec-to-issues', { args, agent: () => empty }), empty);
+  const partial = { issues: [{ title: 'Partial', body: 'Incomplete' }], error: 'Too many issues' };
+  await assert.rejects(run('spec-to-issues', { args, agent: () => partial }), /Too many issues/);
+});
+
+const planStep = { status: 'step', next: 'Fix the test', summary: 'Remaining', title: '', body: '' };
+const planReady = { status: 'ready', next: '', summary: 'CI passed', title: 'Fix the test', body: 'Tested locally' };
+
+test('implementation reassesses a failed check, then returns a release-ready plan', async () => {
+  const outputs = [planStep, { status: 'fail', summary: 'Test failed' }, planStep, { status: 'pass', summary: 'Test passed' }, planReady];
+  const phases = [];
+  const result = await run('implementation', {
+    args: { task, maxSteps: 2 },
+    agent: (prompt, options) => {
+      phases.push(options.phase);
+      assert.match(prompt, /node bootstrap\/local-ci/);
+      if (phases.length === 3) assert.match(prompt, /Test failed/);
+      return outputs.shift();
+    },
+    log: assert.fail,
+  });
+  assert.deepEqual(result, planReady);
+  assert.deepEqual(phases, ['Plan and reassess', 'Implement and test', 'Plan and reassess', 'Implement and test', 'Plan and reassess']);
+});
+
+test('implementation exhaustion is explicit and feedback reuses the loop', async () => {
+  const lines = [];
+  const result = await run('implementation', { args: { task, maxSteps: 1 }, agent: (_prompt, options) =>
+    options.phase === 'Plan and reassess' ? planStep : { status: 'fail', summary: 'Test failed' }, log: (line) => lines.push(line) });
+  assert.equal(result.status, 'exhausted');
+  assert.match(lines[0], /Stopped at 1 implementation steps/);
+  const args = { task, maxSteps: 2 };
+  assert.deepEqual(await run('pr-comments', { args, workflow: (ref, childArgs) => {
+    assert.equal(ref.scriptPath, 'bootstrap/workflows/implementation.js');
+    assert.deepEqual(childArgs, args);
+    return planReady;
+  } }), planReady);
+});
+
+import { tick } from './factory.mjs';
+import { github as createGitHub } from './github.mjs';
+
 const cfg = { repo: 'example/example', bot: 'factory-bot' };
 const poll = { ...cfg, login: cfg.bot, cursor: '2026-01-01T12:01:00Z', since: '2026-01-01T12:00:59Z', cutoff: '2026-01-01T12:02:00Z' };
 const snapshot = (number, item = issue) => ({ ...item, number, updated_at: poll.cursor, title: 'Work item', body: 'Issue description' });
@@ -72,7 +147,7 @@ const pull = (number, state, { branch = 'feature', refs = [], moreRefs = false }
 function fakeGitHub(issues, prs = [], { incomplete = false } = {}) {
   const queries = [];
   const writes = [];
-  const gh = github(cfg.repo, (args, body) => {
+  const gh = createGitHub(cfg.repo, (args, body) => {
     assert.equal(args[0], 'api');
     const base = `repos/${cfg.repo}/`;
     if (args[1] === 'graphql') {
@@ -166,76 +241,3 @@ for (const [decision, prState] of [['questions', 'OPEN'], ['ready', 'MERGED']]) 
     assert.deepEqual(writes, []);
   });
 }
-
-test('spec materialization only reads added Markdown blobs and rejects incomplete lists', () => {
-  const fake = {
-    pages: () => [
-      { status: 'added', filename: 'spec/one.MD', sha: '1' },
-      { status: 'renamed', filename: 'spec/two.md', sha: '2' },
-      { status: 'added', filename: 'src/main.js', sha: '3' },
-    ],
-    api(path) {
-      assert.equal(path, 'git/blobs/1');
-      return { encoding: 'base64', size: 4, content: 'c3BlYw==' };
-    },
-  };
-  assert.deepEqual(getSpecs(fake, { number: 2, changed_files: 3 }), [{ path: 'spec/one.MD', text: 'spec' }]);
-  assert.throws(() => getSpecs(fake, { number: 2, changed_files: 4 }), /incomplete/);
-  assert.throws(() => getSpecs(fake, { number: 2, changed_files: 3001 }), /3,000/);
-  assert.throws(() => marker('unsafe-->'), /Invalid/);
-});
-
-const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-const task = 'bootstrap/.factory-local/jobs/0123456789abcdef-AbCdEf/task.json';
-const run = (name, globals) => {
-  const source = readFileSync(new URL(`./workflows/${name}.js`, import.meta.url), 'utf8').replace(/^export const meta/, 'const meta');
-  return new AsyncFunction(...Object.keys(globals), source)(...Object.values(globals));
-};
-test('refinement rejects missing clarification and accepts a ready decision', async () => {
-  const args = { task };
-  const ready = { decision: 'ready', body: '' };
-  assert.deepEqual(await run('refinement', { args, agent: () => ready }), ready);
-  await assert.rejects(run('refinement', { args, agent: () => ({ decision: 'questions', body: ' ' }) }), /clarification/);
-});
-
-test('spec drafting fails closed instead of publishing a partial batch', async () => {
-  const args = { task };
-  const empty = { issues: [], error: '' };
-  assert.deepEqual(await run('spec-to-issues', { args, agent: () => empty }), empty);
-  const partial = { issues: [{ title: 'Partial', body: 'Incomplete' }], error: 'Too many issues' };
-  await assert.rejects(run('spec-to-issues', { args, agent: () => partial }), /Too many issues/);
-});
-
-const planStep = { status: 'step', next: 'Fix the test', summary: 'Remaining', title: '', body: '' };
-const planReady = { status: 'ready', next: '', summary: 'CI passed', title: 'Fix the test', body: 'Tested locally' };
-
-test('implementation reassesses a failed check, then returns a release-ready plan', async () => {
-  const outputs = [planStep, { status: 'fail', summary: 'Test failed' }, planStep, { status: 'pass', summary: 'Test passed' }, planReady];
-  const phases = [];
-  const result = await run('implementation', {
-    args: { task, maxSteps: 2 },
-    agent: (prompt, options) => {
-      phases.push(options.phase);
-      assert.match(prompt, /node bootstrap\/local-ci/);
-      if (phases.length === 3) assert.match(prompt, /Test failed/);
-      return outputs.shift();
-    },
-    log: assert.fail,
-  });
-  assert.deepEqual(result, planReady);
-  assert.deepEqual(phases, ['Plan and reassess', 'Implement and test', 'Plan and reassess', 'Implement and test', 'Plan and reassess']);
-});
-
-test('implementation exhaustion is explicit and feedback reuses the loop', async () => {
-  const lines = [];
-  const result = await run('implementation', { args: { task, maxSteps: 1 }, agent: (_prompt, options) =>
-    options.phase === 'Plan and reassess' ? planStep : { status: 'fail', summary: 'Test failed' }, log: (line) => lines.push(line) });
-  assert.equal(result.status, 'exhausted');
-  assert.match(lines[0], /Stopped at 1 implementation steps/);
-  const args = { task, maxSteps: 2 };
-  assert.deepEqual(await run('pr-comments', { args, workflow: (ref, childArgs) => {
-    assert.equal(ref.scriptPath, 'bootstrap/workflows/implementation.js');
-    assert.deepEqual(childArgs, args);
-    return planReady;
-  } }), planReady);
-});
