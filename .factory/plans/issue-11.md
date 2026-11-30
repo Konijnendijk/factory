@@ -26,6 +26,10 @@ The [owner's clarifications](https://github.com/Konijnendijk/factory/issues/11#i
 - **Reassessment after step 3:** `factory/issue-11` was clean at `4875297`, with only `3ac80f4`, `a753240`, and `4875297` since `task.start`. Reviewed discovery, revalidation, and worker scope as implemented. `git diff --check` from `task.start` passed. Independently ran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/de3bb1c8aa773fef-LZbkcc/task.json` from the control workspace on that checkout: 142 passed, 0 failed, 0 skipped. The README still lists only Conversation and inline commands, and the knowledge-base diagram still names only a comment. Documentation was the only remaining implementation step.
 - **Step 4 documentation:** Checked the README against the parser and routing in `bootstrap/core.mjs`, discovery in `bootstrap/github.mjs`, dispatch and publication in `bootstrap/factory.mjs`, and the feedback scope in `bootstrap/workflows/implementation.js`. `git diff --check` from `task.start` passed. Before committing, ran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/de3bb1c8aa773fef-LZbkcc/task.json` from the control workspace: 142 passed, 0 failed, 0 skipped.
 
+## Final reassessment
+
+No implementation work remains. Reviewed the four commits from `6fa05b0` through `a637f93` against the acceptance criteria. Discovery keys jobs by submitted review, both command gates revalidate the selected message, and the worker prompts distinguish the requested review or comment from surrounding context. The README documents the three command locations and the one-command example; the knowledge-base diagram includes reviews. The checkout was clean, `git diff --check` from `task.start` passed, and an independent run of the configured local CI on `a637f93` reported 142 passed, 0 failed, 0 skipped.
+
 ## Knowledge-base updates
 
 - `knowledge-base/flows/pr-comments.md`: Added “or review” to the trigger and feedback-reading steps of the existing diagram. Updated OKF metadata and `knowledge-base/log.md` per the knowledge-base authoring guide. Polling details and the example are in `bootstrap/README.md`.
