@@ -13,6 +13,9 @@ const prQuery = (states) => `query($owner: String!, $name: String!, $endCursor: 
 }`;
 const openPRQuery = prQuery('OPEN');
 const allPRQuery = prQuery('[OPEN, CLOSED, MERGED]');
+const validId = (id) => Number.isSafeInteger(id) && id > 0;
+const reviewSubmissionTime = ({ state, submitted_at }) =>
+  state !== 'PENDING' && typeof submitted_at === 'string' ? Date.parse(submitted_at) : NaN;
 
 export function github(repo, request = ghJSON) {
   const [owner, name] = repo.split('/');
@@ -52,13 +55,35 @@ export function github(repo, request = ghJSON) {
     if (source !== 'issue' && source !== 'review') throw new Error(`Unsupported comment source: ${source}`);
     return api(`${source === 'review' ? 'pulls' : 'issues'}/comments/${id}`);
   };
+  const getCommandMessage = ({ number, source, commentId, reviewId }) => {
+    // Legacy queued jobs don't have a review ID, even for linked inline comments.
+    if (source !== 'review-summary' && reviewId == null) return getComment(source, commentId);
+    if (!validId(number) || !validId(reviewId) || !validId(commentId)) return null;
+    const pullURL = `https://api.github.com/${base}pulls/${number}`.toLowerCase();
+    const samePull = (url) => typeof url === 'string' && url.toLowerCase() === pullURL;
+    try {
+      let inline;
+      if (source === 'review') {
+        inline = getComment(source, commentId);
+        if (inline?.id !== commentId || inline.pull_request_review_id !== reviewId || !samePull(inline.pull_request_url)) return null;
+      } else if (source !== 'review-summary' || commentId !== reviewId) return null;
+      const review = api(`pulls/${number}/reviews/${reviewId}`);
+      if (review?.id !== reviewId || !Number.isFinite(reviewSubmissionTime(review)) ||
+          (review.pull_request_url != null && !samePull(review.pull_request_url))) return null;
+      return inline ?? review;
+    } catch (error) {
+      // ghJSON reports HTTP failures via gh's stderr. Only treat a not-found response as a missing trigger.
+      if (/^gh exited \d+: gh: [^\r\n]* \(HTTP 404\)$/.test(error.message)) return null;
+      throw error;
+    }
+  };
   const statusComment = (number, login, key, text) => {
     const tag = marker(key);
     const existing = comments(number).find((c) => c.user?.login?.toLowerCase() === login.toLowerCase() && c.body?.split(/\r?\n/).includes(tag));
     const body = `${text}\n\n${tag}`;
     return existing ?? write('POST', `issues/${number}/comments`, { body });
   };
-  return { api, pages, issue, pr, linkedPR, openPRs, allPRs, comments, getComment, canCommand, statusComment, editComment, addLabel, write };
+  return { api, pages, issue, pr, linkedPR, openPRs, allPRs, comments, getComment, getCommandMessage, canCommand, statusComment, editComment, addLabel, write };
 }
 
 export const issueBranch = (number) => `factory/issue-${number}`;
@@ -77,8 +102,8 @@ function discoverReviewCommands(gh, route, inWindow) {
     };
     for (const review of gh.pages(`pulls/${number}/reviews?per_page=100`)) {
       const reviewId = review.id;
-      const time = Date.parse(review.submitted_at);
-      if (!Number.isSafeInteger(reviewId) || reviewId < 1 || review.state === 'PENDING' || !inWindow(time)) continue;
+      const time = reviewSubmissionTime(review);
+      if (!validId(reviewId) || !inWindow(time)) continue;
       const key = `pr-review:${number}:${reviewId}`;
       if (seen.has(key)) continue;
       seen.add(key);

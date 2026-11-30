@@ -157,34 +157,49 @@ test('spec materialization only reads added Markdown blobs and rejects incomplet
   assert.throws(() => marker('unsafe-->'), /Invalid/);
 });
 
-function commentJobFixture(flow, source) {
+function commentJobFixture(flow, source, grouped) {
   const feedback = flow === 'pr-comments';
   const login = 'maintainer';
   const cfg = { repo: 'example/example', bot: login, defaultBranch: 'main', maxSteps: 1,
     guidance: { implementation: { default: '.factory/guidance/task.md' } }, checks: [['fake-ci']] };
-  const job = { flow, source, number: 3, commentId: 21, key: `${flow}:${source}:21` };
+  const summary = source === 'review-summary';
+  const review = { id: 101, state: 'COMMENTED', submitted_at: '2026-01-01T12:01:00Z' };
+  const commentId = summary ? review.id : 21;
+  const job = { flow, source, number: 3, commentId, key: `${flow}:${source}:${commentId}` };
+  if (grouped) Object.assign(job, { reviewId: review.id, key: `pr-review:${job.number}:${review.id}` });
   const start = '1'.repeat(40);
   const head = '2'.repeat(40);
   const pull = { number: job.number, state: feedback ? 'open' : 'closed', changed_files: 1,
     head: { ref: 'topic', sha: start, repo: { full_name: cfg.repo } }, base: { ref: 'main' } };
   const snapshot = { labels: tags('factory-managed') }; // Labels come from the issue, not the pull detail.
-  const command = { body: feedback ? '/factory fix the typo' : '/factory spec-to-issues please', user: { login: 'MAINTAINER' } };
+  const base = `repos/${cfg.repo}`;
+  const pullURL = `https://api.github.com/${base}/pulls/${job.number}`;
+  const text = feedback ? '/factory fix the typo' : '/factory spec-to-issues please';
+  const author = { login: 'MAINTAINER' };
+  Object.assign(review, { body: text, user: summary ? author : { login: 'reviewer' }, pull_request_url: pullURL });
+  const inline = { id: 21, body: text, user: author, pull_request_url: pullURL, pull_request_review_id: review.id };
+  const command = summary ? review : source === 'review' ? inline : { body: text, user: author };
   const draft = { title: 'Add a feature', body: 'Implement the spec.' };
   const changes = [];
   const requests = [];
-  const base = `repos/${cfg.repo}`;
-  const commandPath = `${base}/${source === 'review' ? 'pulls' : 'issues'}/comments/${job.commentId}`;
-  const permissionPath = `${base}/collaborators/${command.user.login}/permission`;
+  const missing = new Set();
+  const reviewPath = `${base}/pulls/${job.number}/reviews/${review.id}`;
+  const commandPath = summary ? reviewPath : `${base}/${source === 'review' ? 'pulls' : 'issues'}/comments/${job.commentId}`;
+  const reviewCommentsPath = `${reviewPath}/comments?per_page=100`;
+  const permissionPath = `${base}/collaborators/${author.login}/permission`;
   const filesPath = `${base}/pulls/${job.number}/files?per_page=100`;
   const status = { id: 42, user: { login } };
   let permission = 'write';
   let tip = start;
   const gh = github(cfg.repo, (args, body) => {
     requests.push(args);
+    if (missing.has(args.at(-1))) throw new Error('gh exited 1: gh: Not Found (HTTP 404)');
     switch (args.join(' ')) {
       case `api ${base}/pulls/3`: return structuredClone(pull);
       case `api ${base}/issues/3`: return structuredClone(snapshot);
       case `api ${commandPath}`: return structuredClone(command);
+      case `api ${reviewPath}`: return structuredClone(review);
+      case `api --paginate --slurp ${reviewCommentsPath}`: return [[structuredClone(inline)]];
       case `api ${permissionPath}`: return { permission };
       case `api --paginate --slurp ${filesPath}`: return [[{ status: 'added', filename: 'spec.md', sha: 'blob' }]];
       case `api ${base}/git/blobs/blob`: return { encoding: 'base64', size: 4, content: 'c3BlYw==' };
@@ -219,7 +234,8 @@ function commentJobFixture(flow, source) {
     runChecks(task) { changes.push(['CI', task.checks]); },
   };
   return {
-    job, command, pull, snapshot, start, head, draft, changes, requests, commandPath, permissionPath, filesPath,
+    job, command, review, inline, pull, snapshot, start, head, draft, changes, requests, commandPath, reviewPath, reviewCommentsPath, permissionPath, filesPath,
+    remove: (path) => missing.add(path),
     revokePermission: () => { permission = 'read'; },
     prepare: () => prepare(gh, cfg, login, job, effects),
     readyToPublish() {
@@ -234,15 +250,36 @@ function commentJobFixture(flow, source) {
 
 for (const flow of ['pr-comments', 'spec-to-issues']) {
   const feedback = flow === 'pr-comments';
-  for (const [source, label] of [['issue', 'conversation'], ['review', 'inline review']]) {
-    test(`${flow} prepare and publish gates for ${label} comments`, async (t) => {
+  for (const [source, label, grouped] of [
+    ['issue', 'Conversation comment'], ['review', 'legacy inline comment'],
+    ['review-summary', 'review summary', true], ['review', 'grouped inline comment', true],
+  ]) {
+    test(`${flow} prepare and publish gates for a ${label}`, async (t) => {
+      const fixture = () => commentJobFixture(flow, source, grouped);
       const markCommand = ({ command, job }) => { command.body += `\n\n${marker(job.key)}`; };
-      const revokePermission = (fixture) => fixture.revokePermission();
-      await t.test('prepares and publishes an authorized same-account slash command', () => {
-        const f = commentJobFixture(flow, source);
-        assert.match(f.prepare(), /^bootstrap\/\.factory-local\/jobs\/[^/]+\/task\.json$/);
-        assert.equal(f.requests.some((args) => args.includes(f.commandPath)), true);
+      const revokePermission = (f) => f.revokePermission();
+      const makeIneligible = ({ pull, snapshot }) => {
+        if (feedback) snapshot.labels = [];
+        else pull.state = 'open';
+      };
+      const assertPublishRejected = (f) => {
+        if (feedback) assert.throws(f.publish, /The command, PR state, or PR branches changed/);
+        else {
+          assert.equal(f.publish(), 'Command or PR state changed');
+          assert.equal(f.job.specConverted, undefined);
+        }
+        assert.deepEqual(f.changes, []);
+      };
+      const assertSelection = (f) => {
+        assert.equal(f.requests.filter((args) => args.includes(f.commandPath)).length, 1);
+        assert.equal(f.requests.filter((args) => args.includes(f.reviewPath)).length, grouped ? 1 : 0);
         assert.equal(f.requests.some((args) => args.includes(f.permissionPath)), true);
+        assert.equal(f.requests.some((args) => args.includes(f.reviewCommentsPath)), false);
+      };
+      await t.test('prepares and publishes an authorized same-account slash command', () => {
+        const f = fixture();
+        assert.match(f.prepare(), /^bootstrap\/\.factory-local\/jobs\/[^/]+\/task\.json$/);
+        assertSelection(f);
         const saved = f.changes.find(([effect]) => effect === 'save task')?.[1];
         assert.deepEqual(saved?.comment, f.command);
         const acknowledgements = f.changes.filter(([effect]) => effect === 'acknowledge');
@@ -269,13 +306,12 @@ for (const flow of ['pr-comments', 'spec-to-issues']) {
             title: f.draft.title, body: `${f.draft.body}\n\nSource: #3\n\n${marker('spec-pr-3:1')}`, labels: ['factory-managed'],
           }]]);
         }
-        assert.equal(f.requests.some((args) => args.includes(f.commandPath)), true);
-        assert.equal(f.requests.some((args) => args.includes(f.permissionPath)), true);
+        assertSelection(f);
       });
 
-      for (const [reason, change] of [['below-write permission', revokePermission], ['a Factory marker', markCommand]]) {
+      for (const [reason, change] of [['below-write permission', revokePermission], ['a Factory marker', markCommand], ['an ineligible PR', makeIneligible]]) {
         await t.test(`rejects ${reason} before preparing`, () => {
-          const f = commentJobFixture(flow, source);
+          const f = fixture();
           change(f);
           assert.equal(f.prepare(), null);
           assert.equal(f.job.prepared, undefined);
@@ -288,22 +324,64 @@ for (const flow of ['pr-comments', 'spec-to-issues']) {
         ['permission is revoked', revokePermission],
         ['the command gains a Factory marker', markCommand],
         ['the command body changes', ({ command }) => { command.body += ' edited'; }], // Still routes to the same flow.
-        ['the PR becomes ineligible', ({ pull, snapshot }) => {
-          if (feedback) snapshot.labels = [];
-          else pull.state = 'open';
-        }],
+        ['the PR becomes ineligible', makeIneligible],
       ]) {
         await t.test(`does not publish after ${reason}`, () => {
-          const f = commentJobFixture(flow, source);
+          const f = fixture();
           assert.ok(f.prepare());
           f.readyToPublish();
           change(f);
-          if (feedback) assert.throws(f.publish, /The command, PR state, or PR branches changed/);
-          else {
-            assert.equal(f.publish(), 'Command or PR state changed');
-            assert.equal(f.job.specConverted, undefined);
-          }
-          assert.deepEqual(f.changes, []);
+          assertPublishRejected(f);
+        });
+      }
+
+      if (!grouped) return;
+      await t.test('allows a dismissed review and uses the latest eligible message at dispatch', () => {
+        const f = fixture();
+        f.review.state = 'DISMISSED';
+        f.command.body += ' edited before dispatch';
+        assert.ok(f.prepare());
+        assert.deepEqual(f.changes.find(([effect]) => effect === 'save task')?.[1].comment, f.command);
+        assertSelection(f);
+        f.readyToPublish();
+        const otherMessage = source === 'review-summary' ? f.inline : f.review;
+        otherMessage.body = 'Edited non-trigger feedback';
+        assert.equal(f.publish(), feedback ? f.head : 'Issues: #99');
+        assertSelection(f);
+      });
+
+      const invalid = [
+        ['a pending review', ({ review }) => { review.state = 'PENDING'; }],
+        ['a missing submission time', ({ review }) => { review.submitted_at = null; }],
+        ['an invalid submission time', ({ review }) => { review.submitted_at = 'not a timestamp'; }],
+        ['a missing selected message', (f) => f.remove(f.commandPath)],
+        ['a mismatched review ID', ({ review }) => { review.id += 1; }],
+        ['a mismatched review PR', ({ review }) => { review.pull_request_url += '0'; }],
+        ['a removed command', ({ command }) => { command.body = 'No longer a command'; }],
+        ['an edit that makes the command ineligible for this route', ({ command }) => {
+          command.body = feedback ? '/factory spec-to-issues' : '/factory feedback';
+        }],
+      ];
+      if (source === 'review') invalid.push(
+        ['a missing parent review', (f) => f.remove(f.reviewPath)],
+        ['an inline comment on another review', ({ command }) => { command.pull_request_review_id += 1; }],
+        ['an inline comment on another PR', ({ command }) => { command.pull_request_url += '0'; }],
+        ['an inline comment on another repository', ({ command }) => { command.pull_request_url = command.pull_request_url.replace('/example/', '/other/'); }],
+      );
+      for (const [reason, change] of invalid) {
+        await t.test(`rejects ${reason} at both gates without falling back`, () => {
+          const dispatch = fixture();
+          change(dispatch);
+          assert.equal(dispatch.prepare(), null);
+          assert.equal(dispatch.job.prepared, undefined);
+          assert.deepEqual(dispatch.changes, []);
+          assert.equal(dispatch.requests.some((args) => args.includes(dispatch.reviewCommentsPath)), false);
+          const publication = fixture();
+          assert.ok(publication.prepare());
+          publication.readyToPublish();
+          change(publication);
+          assertPublishRejected(publication);
+          assert.equal(publication.requests.some((args) => args.includes(publication.reviewCommentsPath)), false);
         });
       }
     });
@@ -521,6 +599,16 @@ test('poll routes review spec conversion only on closed PRs', () => {
 test('review summary IDs do not fall back to the issue comment endpoint', () => {
   const gh = github(cfg.repo, () => assert.fail('Unexpected GitHub request'));
   assert.throws(() => gh.getComment('review-summary', 101), /Unsupported comment source/);
+  assert.equal(gh.getCommandMessage({ number: 3, source: 'review-summary', commentId: 101 }), null);
+});
+
+test('review lookup surfaces GitHub read failures other than not found', () => {
+  const error = new Error('gh exited 1: gh: Internal Server Error (HTTP 500)');
+  const gh = github(cfg.repo, (args) => {
+    assert.deepEqual(args, ['api', `repos/${cfg.repo}/pulls/3/reviews/101`]);
+    throw error;
+  });
+  assert.throws(() => gh.getCommandMessage({ number: 3, source: 'review-summary', reviewId: 101, commentId: 101 }), error);
 });
 
 test('discovery blocks refinement for matching PRs in every state but implementation only for open PRs', () => {

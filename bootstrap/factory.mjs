@@ -55,10 +55,10 @@ function configuration(path) {
   return cfg;
 }
 
-function checkedComment(gh, job, pr, cfg, login) {
-  const c = gh.getComment(job.source, job.commentId);
-  if (commentFlow(parseCommentCommand(c, cfg.bot, login), pr) !== job.flow) return null;
-  return gh.canCommand(c.user.login) ? c : null;
+function checkedCommandMessage(gh, job, pr, cfg, login) {
+  const message = gh.getCommandMessage(job);
+  if (!message || commentFlow(parseCommentCommand(message, cfg.bot, login), pr) !== job.flow) return null;
+  return gh.canCommand(message.user.login) ? message : null;
 }
 
 const jobEffects = { atomicJSON, git, mkdtempSync, runChecks };
@@ -70,7 +70,7 @@ export function prepare(gh, cfg, login, job, { atomicJSON, git, mkdtempSync } = 
     const pr = gh.pr(number);
     // REST pull detail may not include labels on every API version.
     const item = gh.issue(number);
-    const comment = checkedComment(gh, job, { ...pr, labels: item.labels }, cfg, login);
+    const comment = checkedCommandMessage(gh, job, { ...pr, labels: item.labels }, cfg, login);
     if (!comment) return null;
     task.pr = pr;
     task.comment = comment;
@@ -173,7 +173,7 @@ export function publish(gh, cfg, login, job, effects = jobEffects) {
     return result.decision;
   }
   if (flow === 'spec-to-issues') {
-    const comment = checkedComment(gh, job, gh.pr(number), cfg, login);
+    const comment = checkedCommandMessage(gh, job, gh.pr(number), cfg, login);
     if (!comment || hash(comment.body) !== task.commentBodyHash) return 'Command or PR state changed';
     if (result.issues.length === 0) return 'No new spec found';
     const allIssues = gh.pages('issues?state=all&per_page=100').filter((i) => !i.pull_request && i.user?.login?.toLowerCase() === login.toLowerCase());
@@ -194,7 +194,7 @@ export function publish(gh, cfg, login, job, effects = jobEffects) {
   if (flow === 'pr-comments') {
     const pr = gh.pr(number);
     const item = gh.issue(number);
-    const comment = checkedComment(gh, job, { ...pr, labels: item.labels }, cfg, login);
+    const comment = checkedCommandMessage(gh, job, { ...pr, labels: item.labels }, cfg, login);
     if (!comment || hash(comment.body) !== task.commentBodyHash || pr.head.ref !== task.branch || pr.base.ref !== task.base ||
         pr.head.ref === cfg.defaultBranch || pr.head.repo?.full_name?.toLowerCase() !== cfg.repo.toLowerCase()) {
       throw new Error('The command, PR state, or PR branches changed');
