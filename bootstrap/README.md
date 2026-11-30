@@ -6,17 +6,21 @@ Four [BB workflows](workflows/) implement the [knowledge-base flows](../knowledg
 | --- | --- | --- |
 | [`refinement`](workflows/refinement.js) | Open `factory-managed` issue with neither `pending-questions` nor `ready-for-implementation` and [no matching PR in any state](#refinement-pr-guard) | Post questions and add `pending-questions`, or add `ready-for-implementation`. Remove `pending-questions` after answering to request a new assessment. |
 | [`implementation`](workflows/implementation.js) | Open `factory-managed` + `ready-for-implementation` issue with no open PR closing it (or on its `factory/issue-N` branch) | Plan, implement and run CI in steps. Open a `factory-managed` PR with `Closes #N`, then remove `ready-for-implementation` from the issue. |
-| [`pr-comments`](workflows/pr-comments.js) | `/factory <feedback>` or legacy `@BOT` on an open `factory-managed` PR | Acknowledge the comment, reuse the implementation loop, push to the existing PR branch, and edit the acknowledgement with the result. |
+| [`pr-comments`](workflows/pr-comments.js) | `/factory <feedback>` or legacy `@BOT` on an open `factory-managed` PR | Acknowledge the feedback, reuse the implementation loop, push to the existing PR branch, and edit the acknowledgement with the result. |
 | [`spec-to-issues`](workflows/spec-to-issues.js) | `/factory spec-to-issues` or legacy `@BOT spec-to-issues` on a closed PR | Read newly added Markdown from the PR and create `factory-managed` issues if it introduced a spec. |
 
 ## PR comment commands
 
-Use either a PR conversation comment or an inline review comment. Ordinary issue comments do not trigger these workflows.
+Put a command in a comment on the PR's **Conversation** tab, an inline review comment, or the summary of a submitted PR review. Ordinary issue comments do not trigger these workflows.
 
-- After optional leading whitespace, the first whitespace-delimited token must be exactly `/factory`. A bare `/factory`, `/FACTORY`, `/factory-extra`, or `/factory` later in a comment does not trigger a slash command. Comments marked as Factory-generated cannot trigger slash commands.
+- After optional leading whitespace, the first whitespace-delimited token must be exactly `/factory`. A bare `/factory`, `/FACTORY`, `/factory-extra`, or `/factory` later in the message does not trigger a slash command. Factory-marked messages cannot trigger slash commands.
 - On an open `factory-managed` PR, put your feedback after `/factory`, for example, `/factory fix the title typo`. The slash form `/factory spec-to-issues` is reserved for closed PRs and is not treated as feedback on open PRs.
 - On a closed PR, use `/factory spec-to-issues`. Trailing text is allowed, for example, `/factory spec-to-issues please`.
-- Both slash and legacy commands require repository write access or higher. The account authenticated in `gh` can post slash commands; no dedicated bot account is required. For legacy commands, start the comment with `@BOT` (replace `BOT` with the configured handle). As before, the poller ignores `@BOT` commands from its own authenticated account.
+- Both slash and legacy commands require repository write access or higher. The account authenticated in `gh` can post slash commands; no dedicated bot account is required. For legacy commands, start the comment or review summary with `@BOT` (replace `BOT` with the configured handle). The poller ignores `@BOT` commands from its own authenticated account.
+
+To request work on a whole review of an open `factory-managed` PR, add your inline feedback, put `/factory handle this review` at the start of the review summary, and submit the review. You only need the one command: the feedback run includes the summary and all inline comments in that review, even those without commands.
+
+For PR feedback, an eligible, authorized command in the summary or in a linked inline comment selects the whole submitted review. Factory queues only one job for that review, even if it contains multiple `/factory` or `@BOT` commands. A command in a Conversation comment or a standalone inline comment (one not linked to a review) selects only that comment. Other reviews and PR text are context only; they don't authorize additional work.
 
 ## Refinement PR guard
 
@@ -54,7 +58,8 @@ This guard applies only to bootstrap refinement. Implementation's duplicate-PR c
 
 ## Polling and recovery
 
-- Dry run shows current issue candidates and the last five minutes of PR conversation and inline review comments. Live polling starts at the first live tick, not at repository history. The poller reads the current body of comments created within its polling window, so an edit before first discovery can introduce a command. Later edits and repeated polls do not replay commands. The poller checks author permissions and current state before dispatch. Polling observes current snapshots, not every transient webhook event.
+- Dry run shows current issue candidates and eligible PR commands from the last five minutes. Live polling starts at the first live tick, not at repository history. Conversation and standalone inline comments use their creation time. A review summary and its linked inline comments use the review's submission time, even if the inline comments were drafted earlier. Pending reviews do not trigger work.
+- The poller reads current message bodies in that window, so an edit before first discovery can introduce a command. Later edits and repeated polls do not replay commands. Factory tracks each submitted review by its stable review ID. The poller rechecks the triggering message, author permissions, and PR eligibility before dispatch and publication. Polling observes current snapshots, not every transient webhook event.
 - The poller processes one job at a time. The ignored `bootstrap/.factory-local/` directory contains the queue, run IDs, task snapshots and isolated Git clones. Keep it between runs. Use the same checkout and origin thread; do not archive the thread while work is in flight.
 - Successful runs are applied on a later tick. Failed jobs are visible in `bootstrap/.factory-local/state.json`. Stop the watch process and run `node bootstrap/factory.mjs --apply --retry '<job-key>'` to retry. A publication retry reuses the saved result; a new worker attempt gets a fresh checkout. If a job is `dispatching` after an interrupted launch, inspect `bb workflows list` and adopt the matching run with `--retry '<job-key>' --adopt '<run-id>'`. Retry without `--adopt` only after confirming that no matching BB run started. Remove `bootstrap/.factory-local/poll.lock` only after confirming that no poll process is alive.
 - Fork feedback is not applied. Publication requires a clean clone, actual implementation changes, a committed plan, passing configured checks, and an unchanged destination branch tip. The default implementation limit is six steps (`maxSteps`); large or incomplete spec inputs fail explicitly rather than publishing a partial batch. The bot does not post tokens or raw failure output to PRs.

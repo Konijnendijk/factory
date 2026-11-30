@@ -2,6 +2,7 @@
 
 ## 2026-11-30
 
+- The [PR feedback diagram](flows/pr-comments.md#pull-request-comments) includes reviews as well as comments.
 - The [refinement diagram](flows/refinement.md#refinement) shows that Factory does not refine an issue again after a matching PR opens, even if the PR later closes or merges.
 
 ## 2026-11-29
