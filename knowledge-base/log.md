@@ -2,6 +2,7 @@
 
 ## 2026-11-30
 
+- Added the [writing style guide](writing-style.md) for clear sentences, explicit references, and list choices.
 - The [PR feedback diagram](flows/pr-comments.md#pull-request-comments) includes reviews as well as comments.
 - The [refinement diagram](flows/refinement.md#refinement) shows that Factory does not refine an issue again after a matching PR opens, even if the PR later closes or merges.
 
