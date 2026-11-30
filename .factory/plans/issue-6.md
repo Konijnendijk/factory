@@ -14,7 +14,7 @@ Apply the guard at issue discovery, before dispatch, and before publishing a ref
 ## Implementation progress
 
 1. **Complete: Implement and test the bootstrap PR guard.** Discovery reuses a paginated open/closed/merged PR snapshot for refinement candidates. Dispatch and publication each read fresh PR data and use the same branch and closing-reference matcher. Stale jobs stop before launch or publication, and incomplete PR lookup data does not clear the guard. Existing issue/discussion checks and open-only implementation checks remain in place.
-2. **Complete: Document the bootstrap PR guard.** Updated the [bootstrap trigger and guard](../../bootstrap/README.md#refinement-pr-guard) and added a [bootstrap-only note](../../knowledge-base/flows/refinement.md#bootstrap-pr-guard) without changing the general workflow. Reviewed the matching rules, the three checks, and the observable-history limit against the poller code. Updated the entry's metadata and the [knowledge-base change log](../../knowledge-base/log.md).
+2. **Complete: Document the bootstrap PR guard.** Updated the [bootstrap trigger and guard](../../bootstrap/README.md#refinement-pr-guard) and documented the bootstrap-only behavior in the [refinement entry](../../knowledge-base/flows/refinement.md) without changing the general workflow. Reviewed the matching rules, the three checks, and the observable-history limit against the poller code. Updated the entry's metadata and the [knowledge-base change log](../../knowledge-base/log.md).
 3. **Complete: Review the original implementation and documentation against the acceptance criteria and rerun configured local CI.** The original change passed its checks before PR feedback.
 
 ## PR #10 feedback: Resolve conflicts with `main`
@@ -32,6 +32,13 @@ The [PR comment](https://github.com/Konijnendijk/factory/pull/10#issuecomment-72
 **Complete: Verify the conflict resolution at `cfeef5d`.** Reviewed the commit since `task.start`. A fresh read-only three-tree preview against fetched `origin/main` (`1b97e19`, base `bbd5b30`) had no conflict markers and retained both README sections. The offline suite on a temporary copy of that preview passed 47 tests (0 failed, 0 skipped), covering both the refinement guard and PR #9's slash and legacy comment routes.
 
 - Reran configured local CI at `cfeef5d` with `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/452ab395ffcad28f-Ha9mKB/task.json` from the control workspace: 13 passed, 0 failed, 0 skipped. `git diff --check bbd5b30..HEAD` passed. No implementation work remains.
+
+## PR #10 feedback: Show the guard in the diagram
+
+The [inline review comment](https://github.com/Konijnendijk/factory/pull/10#discussion_r4743754157) asks to retain the refinement entry's low-text style. The checkout started clean at `65a3a0e` (`task.start`) with no later commits. At that point, the entry described the guard in a `Bootstrap PR guard` prose section but omitted it from the diagram. The earlier conflict feedback is complete and not part of this step.
+
+- **Complete: Show the bootstrap PR guard in [the refinement diagram](../../knowledge-base/flows/refinement.md#refinement).** A matching open, closed, or merged PR stops bootstrap refinement before queueing, dispatch, or publication of either outcome. At publication the poller discards the result without posting questions or changing labels. Removed the prose section, refreshed the entry metadata, and repaired the [change log](../../knowledge-base/log.md) link. The [bootstrap README](../../bootstrap/README.md#refinement-pr-guard) still holds the matching rules and observable-history limit. No runtime changes or new tests.
+- **Verification:** Checked the diagram against `discover` in `bootstrap/github.mjs` and `prepare` and `publish` in `bootstrap/factory.mjs`. Confirmed the non-bootstrap path and introduction are unchanged and no link targets the deleted heading. The configured local CI rerun from the control workspace passed before commit: 13 passed, 0 failed, 0 skipped. `git diff --check` passed.
 
 ## Regression coverage
 
