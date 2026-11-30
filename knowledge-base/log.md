@@ -1,5 +1,9 @@
 # Knowledge base change log
 
+## 2026-11-30
+
+- The [refinement diagram](flows/refinement.md#refinement) shows that Factory does not refine an issue again after a matching PR opens, even if the PR later closes or merges.
+
 ## 2026-11-29
 
 - Initialized the OKF bundle and added the [authoring guide](writing-knowledge-entries.md).

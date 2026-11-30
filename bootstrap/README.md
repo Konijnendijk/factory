@@ -4,7 +4,7 @@ Four [BB workflows](workflows/) implement the [knowledge-base flows](../knowledg
 
 | Workflow | Trigger | Result |
 | --- | --- | --- |
-| [`refinement`](workflows/refinement.js) | Open `factory-managed` issue with neither `pending-questions` nor `ready-for-implementation` | Post questions and add `pending-questions`, or add `ready-for-implementation`. Remove `pending-questions` after answering to request a new assessment. |
+| [`refinement`](workflows/refinement.js) | Open `factory-managed` issue with neither `pending-questions` nor `ready-for-implementation` and [no matching PR in any state](#refinement-pr-guard) | Post questions and add `pending-questions`, or add `ready-for-implementation`. Remove `pending-questions` after answering to request a new assessment. |
 | [`implementation`](workflows/implementation.js) | Open `factory-managed` + `ready-for-implementation` issue with no open PR closing it (or on its `factory/issue-N` branch) | Plan, implement and run CI in steps. Open a `factory-managed` PR with `Closes #N`, then remove `ready-for-implementation` from the issue. |
 | [`pr-comments`](workflows/pr-comments.js) | `/factory <feedback>` or legacy `@BOT` on an open `factory-managed` PR | Acknowledge the comment, reuse the implementation loop, push to the existing PR branch, and edit the acknowledgement with the result. |
 | [`spec-to-issues`](workflows/spec-to-issues.js) | `/factory spec-to-issues` or legacy `@BOT spec-to-issues` on a closed PR | Read newly added Markdown from the PR and create `factory-managed` issues if it introduced a spec. |
@@ -17,6 +17,20 @@ Use either a PR conversation comment or an inline review comment. Ordinary issue
 - On an open `factory-managed` PR, put your feedback after `/factory`, for example, `/factory fix the title typo`. The slash form `/factory spec-to-issues` is reserved for closed PRs and is not treated as feedback on open PRs.
 - On a closed PR, use `/factory spec-to-issues`. Trailing text is allowed, for example, `/factory spec-to-issues please`.
 - Both slash and legacy commands require repository write access or higher. The account authenticated in `gh` can post slash commands; no dedicated bot account is required. For legacy commands, start the comment with `@BOT` (replace `BOT` with the configured handle). As before, the poller ignores `@BOT` commands from its own authenticated account.
+
+## Refinement PR guard
+
+For issue `#N`, a PR in this repository matches if its head branch is exactly `factory/issue-N` or GitHub reports a closing reference to `#N` in this repository. A plain mention of `#N` or a reference to the same issue number in another repository does not count. Unrelated PRs do not affect refinement.
+
+The poller checks for matching PRs at three points:
+
+1. **Discovery:** Do not queue refinement if a matching PR exists.
+2. **Before dispatch:** Fetch fresh PR data and skip a queued job if a matching PR now exists.
+3. **Before publishing a result:** Fetch fresh PR data and discard the result if a matching PR now exists. Do not post clarification questions or change labels.
+
+Open, closed without merging, and merged PRs all count. Opening a matching PR ends refinement for the issue: removing `ready-for-implementation` at PR publication or closing the PR does not restart refinement. The guard uses the PR data GitHub exposes at each check. If GitHub no longer exposes the only closing reference and the branch does not match, the poller does not reconstruct that past association.
+
+This guard applies only to bootstrap refinement. Implementation's duplicate-PR check still considers only open PRs.
 
 ## Setup
 

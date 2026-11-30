@@ -1,9 +1,9 @@
 import { ghJSON, issueFlow, commentFlow, labels, marker, parseCommentCommand } from './core.mjs';
 
 // Query linked issues rather than guessing from arbitrary #mentions in a PR body.
-const openPRQuery = `query($owner: String!, $name: String!, $endCursor: String) {
+const prQuery = (states) => `query($owner: String!, $name: String!, $endCursor: String) {
   repository(owner: $owner, name: $name) {
-    pullRequests(states: OPEN, first: 100, after: $endCursor) {
+    pullRequests(states: ${states}, first: 100, after: $endCursor) {
       nodes { number headRefName closingIssuesReferences(first: 100) {
         nodes { number repository { nameWithOwner } } pageInfo { hasNextPage }
       } }
@@ -11,6 +11,8 @@ const openPRQuery = `query($owner: String!, $name: String!, $endCursor: String) 
     }
   }
 }`;
+const openPRQuery = prQuery('OPEN');
+const allPRQuery = prQuery('[OPEN, CLOSED, MERGED]');
 
 export function github(repo, request = ghJSON) {
   const [owner, name] = repo.split('/');
@@ -24,9 +26,19 @@ export function github(repo, request = ghJSON) {
     const match = prs.find((pr) => pr.headRefName === issueBranch(number) ||
       pr.closingIssuesReferences.nodes.some((ref) => ref.number === number && ref.repository.nameWithOwner.toLowerCase() === repo.toLowerCase()));
     if (!match && prs.some((pr) => pr.closingIssuesReferences.pageInfo.hasNextPage)) {
-      throw new Error('An open PR has more than 100 closing references; cannot safely rule out a duplicate');
+      throw new Error('A PR has more than 100 closing references; cannot safely rule out a match');
     }
     return match;
+  };
+  // Refinement must verify the full PR history before concluding that there is no match.
+  const allPRs = () => {
+    const response = request(['api', 'graphql', '--paginate', '--slurp', '-f', `query=${allPRQuery}`, '-f', `owner=${owner}`, '-f', `name=${name}`]);
+    const connections = response.map(({ data, errors }) => {
+      if (errors?.length) throw new Error('GitHub returned errors while listing PRs');
+      return data.repository.pullRequests;
+    });
+    if (connections.at(-1)?.pageInfo.hasNextPage !== false) throw new Error('GitHub returned an incomplete PR list');
+    return connections.flatMap(({ nodes }) => nodes);
   };
   const issue = (number) => api(`issues/${number}`);
   const pr = (number) => api(`pulls/${number}`);
@@ -42,17 +54,18 @@ export function github(repo, request = ghJSON) {
     const body = `${text}\n\n${tag}`;
     return existing ?? write('POST', `issues/${number}/comments`, { body });
   };
-  return { api, pages, issue, pr, linkedPR, openPRs, comments, getComment, canCommand, statusComment, editComment, addLabel, write };
+  return { api, pages, issue, pr, linkedPR, openPRs, allPRs, comments, getComment, canCommand, statusComment, editComment, addLabel, write };
 }
 
 export const issueBranch = (number) => `factory/issue-${number}`;
 
 export function discover(gh, { bot, login, cursor, since, cutoff }) {
-  const issues = gh.pages('issues?state=open&per_page=100').filter((issue) => !issue.pull_request);
-  const open = issues.some((issue) => issueFlow(issue) === 'implementation') ? gh.openPRs() : [];
-  const issueJobs = issues.flatMap((issue) => {
-    const flow = issueFlow(issue, !!(issueFlow(issue) === 'implementation' && gh.linkedPR(issue.number, open)));
-    return flow ? [{ flow, number: issue.number, key: `${flow}:${issue.number}:${issue.updated_at}`, revision: issue.updated_at }] : [];
+  const issues = gh.pages('issues?state=open&per_page=100').map((issue) => ({ issue, flow: issueFlow(issue) }));
+  const open = issues.some(({ flow }) => flow === 'implementation') ? gh.openPRs() : [];
+  const all = issues.some(({ flow }) => flow === 'refinement') ? gh.allPRs() : [];
+  const issueJobs = issues.flatMap(({ issue, flow }) => {
+    if (!flow || gh.linkedPR(issue.number, flow === 'refinement' ? all : open)) return [];
+    return [{ flow, number: issue.number, key: `${flow}:${issue.number}:${issue.updated_at}`, revision: issue.updated_at }];
   });
   const comments = [
     ...gh.pages(`issues/comments?per_page=100&since=${encodeURIComponent(since)}`).filter((c) => /\/issues\/\d+$/.test(c.issue_url ?? '')).map((c) => ({ ...c, source: 'issue' })),

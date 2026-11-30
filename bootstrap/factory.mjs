@@ -90,7 +90,8 @@ export function prepare(gh, cfg, login, job, { atomicJSON, git, mkdtempSync } = 
     }
   } else {
     const issue = gh.issue(number);
-    if (issue.updated_at !== job.revision || issueFlow(issue) !== flow || (flow === 'implementation' && gh.linkedPR(number))) return null;
+    if (issue.updated_at !== job.revision || issueFlow(issue) !== flow) return null;
+    if (flow === 'refinement' ? gh.linkedPR(number, gh.allPRs()) : gh.linkedPR(number)) return null;
     task.issue = issue;
     task.conversation = gh.comments(number);
   }
@@ -162,6 +163,8 @@ export function publish(gh, cfg, login, job, effects = jobEffects) {
     const issue = gh.issue(number);
     if (issueFlow(issue) !== flow || issue.title !== task.subject.title || hash(issue.body ?? '') !== task.subject.bodyHash ||
         discussion(gh.comments(number), login) !== task.subject.discussion) return 'Issue or discussion changed';
+    const previous = gh.linkedPR(number, gh.allPRs());
+    if (previous) return `Already has matching PR #${previous.number}`;
     if (result.decision === 'questions') {
       gh.statusComment(number, login, key, result.body);
       gh.addLabel(number, 'pending-questions');
@@ -239,13 +242,14 @@ function readRunRecord(runId) {
   return record;
 }
 
-function tick(gh, cfg, login, state) {
-  const save = () => atomicJSON(stateFile, state);
+export function tick(gh, cfg, login, state, {
+  save = () => atomicJSON(stateFile, state), workflow = (args) => bbJSON(args, root),
+} = {}) {
   const dispatching = jobs(state).find((job) => job.status === 'dispatching');
   if (dispatching) throw new Error(`Launch outcome is unknown for ${dispatching.key}. Check BB and use --adopt or --retry (see README).`);
   const active = jobs(state).find((job) => ['running', 'publishing'].includes(job.status));
   if (active?.status === 'running') {
-    const status = bbJSON(['workflows', 'status', active.runId, '--json'], root);
+    const status = workflow(['workflows', 'status', active.runId, '--json']);
     if (status.status === 'succeeded') {
       const result = status.resultOmitted ? readRunRecord(active.runId).result : status.result;
       if (!result || typeof result !== 'object') throw new Error('Missing BB workflow result');
@@ -297,7 +301,7 @@ function tick(gh, cfg, login, state) {
   }
   job.status = 'dispatching';
   save();
-  const run = bbJSON(['workflows', 'run', '--file', `bootstrap/workflows/${job.flow}.js`, '--args', JSON.stringify({ task: job.task, maxSteps: cfg.maxSteps }), '--json'], root);
+  const run = workflow(['workflows', 'run', '--file', `bootstrap/workflows/${job.flow}.js`, '--args', JSON.stringify({ task: job.task, maxSteps: cfg.maxSteps }), '--json']);
   if (!run.runId) throw new Error('BB did not return a workflow run ID');
   job.runId = run.runId;
   job.status = 'running';
