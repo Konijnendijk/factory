@@ -18,7 +18,7 @@
 
 ## High Level Design
 
-<!-- Describe the high level components and architecture of the feature. Embed ```plantuml diagrams where relevant. Verify diagrams with vision. -->
+<!-- Describe each proposed component, what it does, how it fits into the architecture, and why it is needed. Use ```plantuml architecture diagrams or algorithm pseudocode where they clarify the design. Verify diagrams with vision. Keep the design one level above individual issues: include enough detail to derive implementation issues without writing them here. -->
 
 ## Testing plan
 
