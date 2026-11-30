@@ -14,12 +14,25 @@ export function issueFlow(issue, hasOpenPR = false) {
   return tags.has('pending-questions') ? null : 'refinement';
 }
 
-export function commentFlow(comment, pr, bot) {
-  const prefix = `@${bot.toLowerCase()}`;
-  const words = (comment.body ?? '').trimStart().toLowerCase().split(/\s+/);
-  if (words[0] !== prefix) return null;
-  if (pr.state === 'closed') return words[1] === 'spec-to-issues' ? 'spec-to-issues' : null;
-  if (pr.state === 'open' && labels(pr).has('factory-managed')) return 'pr-comments';
+export function parseCommentCommand(comment, bot, login) {
+  const author = comment.user?.login;
+  if (!author) return null;
+  const body = comment.body ?? '';
+  const [prefix, argument] = body.trim().split(/\s+/, 2);
+  const slash = prefix === '/factory';
+  if (slash) {
+    // The polling account may send slash commands, but its marked output cannot.
+    if (!argument || /<!-- factory:[\w:.+-]+ -->/.test(body)) return null;
+  } else if (prefix.toLowerCase() !== `@${bot.toLowerCase()}` || author.toLowerCase() === login.toLowerCase()) {
+    return null;
+  }
+  return { slash, spec: argument?.toLowerCase() === 'spec-to-issues' };
+}
+
+export function commentFlow(command, pr) {
+  if (!command) return null;
+  if (pr.state === 'closed') return command.spec ? 'spec-to-issues' : null;
+  if (pr.state === 'open' && !(command.slash && command.spec) && labels(pr).has('factory-managed')) return 'pr-comments';
   return null;
 }
 

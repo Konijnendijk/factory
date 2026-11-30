@@ -1,4 +1,4 @@
-import { ghJSON, issueFlow, commentFlow, labels, marker } from './core.mjs';
+import { ghJSON, issueFlow, commentFlow, labels, marker, parseCommentCommand } from './core.mjs';
 
 // Query linked issues rather than guessing from arbitrary #mentions in a PR body.
 const openPRQuery = `query($owner: String!, $name: String!, $endCursor: String) {
@@ -12,13 +12,13 @@ const openPRQuery = `query($owner: String!, $name: String!, $endCursor: String) 
   }
 }`;
 
-export function github(repo) {
+export function github(repo, request = ghJSON) {
   const [owner, name] = repo.split('/');
   const base = `repos/${repo}/`;
-  const api = (path) => ghJSON(['api', base + path]);
-  const pages = (path) => ghJSON(['api', '--paginate', '--slurp', base + path]).flat();
-  const write = (method, path, body) => ghJSON(['api', '--method', method, base + path, ...(body === undefined ? [] : ['--input', '-'])], body);
-  const openPRs = () => ghJSON(['api', 'graphql', '--paginate', '--slurp', '-f', `query=${openPRQuery}`, '-f', `owner=${owner}`, '-f', `name=${name}`])
+  const api = (path) => request(['api', base + path]);
+  const pages = (path) => request(['api', '--paginate', '--slurp', base + path]).flat();
+  const write = (method, path, body) => request(['api', '--method', method, base + path, ...(body === undefined ? [] : ['--input', '-'])], body);
+  const openPRs = () => request(['api', 'graphql', '--paginate', '--slurp', '-f', `query=${openPRQuery}`, '-f', `owner=${owner}`, '-f', `name=${name}`])
     .flatMap(({ data }) => data.repository.pullRequests.nodes);
   const linkedPR = (number, prs = openPRs()) => {
     const match = prs.find((pr) => pr.headRefName === issueBranch(number) ||
@@ -61,17 +61,19 @@ export function discover(gh, { bot, login, cursor, since, cutoff }) {
   const prCache = new Map();
   const commandJobs = comments.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id).flatMap((c) => {
     // Only new comments trigger work; edits don't replay a command.
-    if (c.created_at < cursor || c.created_at >= cutoff || !c.user || c.user.login.toLowerCase() === login.toLowerCase() ||
-        (c.body ?? '').trimStart().toLowerCase().split(/\s+/)[0] !== `@${bot.toLowerCase()}`) return [];
+    if (c.created_at < cursor || c.created_at >= cutoff) return [];
+    const command = parseCommentCommand(c, bot, login);
+    if (!command) return [];
     const url = c.source === 'review' ? c.pull_request_url : c.issue_url;
     const number = Number(url?.split('/').at(-1));
     if (!Number.isSafeInteger(number) || number < 1) return [];
     if (!prCache.has(number)) {
-      const item = c.source === 'issue' ? gh.issue(number) : null;
-      prCache.set(number, c.source === 'review' || item.pull_request ? item ?? gh.pr(number) : null);
+      // Use the issue snapshot for labels regardless of which comment source comes first.
+      const item = gh.issue(number);
+      prCache.set(number, item.pull_request ? item : null);
     }
     const pr = prCache.get(number);
-    const flow = pr && commentFlow(c, pr, bot);
+    const flow = pr && commentFlow(command, pr);
     return flow ? [{ flow, number, commentId: c.id, source: c.source, key: `${flow}:${c.source}:${c.id}` }] : [];
   });
   return [...commandJobs, ...issueJobs];
