@@ -41,6 +41,15 @@ The [inline review comment](https://github.com/Konijnendijk/factory/pull/10#disc
 - **Final review:** Reviewed `a6c8f49`, the only implementation commit since `65a3a0e`. The diagram matches `discover` in `bootstrap/github.mjs` and `prepare` and `publish` in `bootstrap/factory.mjs`; the publication guard precedes both result branches. The introduction and non-bootstrap path are unchanged, no link targets the removed heading, and the diff contains only documentation and plan changes.
 - **Verification:** Reran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/bd154ab8942ecf90-Zef0Kw/task.json` from the control workspace on `a6c8f49`: 13 passed, 0 failed, 0 skipped. `git diff --check bbd5b30..HEAD` passed. No work remains for this feedback.
 
+## PR #10 feedback: Show one refinement flow for Factory
+
+The [inline review comment](https://github.com/Konijnendijk/factory/pull/10#discussion_r4743881589) clarifies that the knowledge-base diagram describes the future, non-bootstrap Factory. Show a single webhook-driven flow that does not refine an issue again once a matching PR has opened, even if it has since closed or merged. This feedback changes the documented workflow only; it does not change bootstrap behavior or implement the future Factory.
+
+- **Current checkout:** `factory/issue-6` started clean at `597de72` (`task.start`), with no later commits. The previous feedback is complete. The starting diagram branched on `Bootstrap poller?` for the trigger, dispatch, and publication; its non-bootstrap path bypassed the PR guard.
+- **Baseline checks:** Ran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/45100f5f318e5eec-B2dkuN/task.json` from the control workspace on `597de72`: 13 passed, 0 failed, 0 skipped. `git diff --check bbd5b30..HEAD` passed. These checks cover the starting checkout, not the requested diagram change.
+- **Complete: Show one webhook-driven [Factory refinement flow](../../knowledge-base/flows/refinement.md#refinement).** Preserved the label eligibility checks and both outcomes. A matching open, closed, or merged PR stops the flow before assessment. If a matching PR opens during assessment, Factory discards the result before posting questions or changing labels. Removed the bootstrap conditions and polling, queue, and dispatch details. Refreshed the entry metadata and [knowledge-base change log](../../knowledge-base/log.md). The bootstrap README and runtime code are unchanged.
+- **Verification:** Checked 15 diagram paths covering label eligibility, existing and newly opened matching PRs in all three states, an unrelated PR, and both outcomes without a match. `git diff --check` passed. Configured local CI on the edited checkout before committing: 13 passed, 0 failed, 0 skipped. Rerun the same command after committing to verify the committed checkout. No new runtime tests were added.
+
 ## Regression coverage
 
 Offline fixtures in `bootstrap/factory.test.mjs` exercise discovery and the poller's dispatch/publication paths without GitHub or BB calls.

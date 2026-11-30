@@ -2,6 +2,7 @@
 
 ## 2026-11-30
 
+- Updated the [refinement diagram](flows/refinement.md#refinement) to show one Factory flow triggered by an issue webhook. A matching PR blocks assessment even if it has closed or merged. If one opens during assessment, Factory discards the result.
 - Moved the bootstrap PR guard into the [refinement diagram](flows/refinement.md#refinement), showing all three checks. The [matching rules](../bootstrap/README.md#refinement-pr-guard) remain in the bootstrap README.
 
 ## 2026-11-29
