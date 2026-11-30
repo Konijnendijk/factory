@@ -52,6 +52,14 @@ The [inline review comment](https://github.com/Konijnendijk/factory/pull/10#disc
 - **Complete: Final review of `2fc1d48`, the only implementation commit since `597de72`.** The diagram has one webhook entry and no bootstrap, polling, queue, or dispatch branches. The original label gates still exit early. An ever-opened matching PR stops assessment; a match that opens after the first check stops both publication paths before questions or label changes. With no matching PR, both original outcomes remain. The entry metadata and change-log link are current, and there is no diff under `bootstrap/` for this feedback.
 - **Final verification:** Reran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/45100f5f318e5eec-B2dkuN/task.json` from the control workspace on committed `2fc1d48`: 13 passed, 0 failed, 0 skipped. `git diff --check bbd5b30..HEAD` passed. No implementation or CI work remains.
 
+## PR #10 feedback: Write one change-log entry for the final PR
+
+The [inline review comment](https://github.com/Konijnendijk/factory/pull/10#discussion_r4743896928) asks for one self-contained change-log line about the net change, as if the PR were published as a single commit. It does not ask to squash or merge the branch.
+
+- **Current checkout:** `factory/issue-6` started clean at `c2bff5c` (`task.start`), with no later commits. Relative to `main`, the PR adds three bullets to the [knowledge-base change log](../../knowledge-base/log.md): one about the final webhook flow and two about interim bootstrap documentation. The [refinement diagram](../../knowledge-base/flows/refinement.md#refinement) already shows the intended final behavior.
+- **Complete: Consolidate the change log.** Replaced the three PR-added bullets with one standalone bullet linking to the refinement diagram and stating that Factory does not refine an issue again after a matching PR opens, even if it later closes or merges. Kept the dated heading required by the [authoring guide](../../knowledge-base/writing-knowledge-entries.md) and preserved all pre-existing entries. The diagram, bootstrap README, and runtime code are unchanged by this step.
+- **Verification:** The cumulative log diff against `main` adds exactly one bullet under `2026-11-30` and deletes nothing. The relative link resolves to the `Refinement` heading, and the wording matches the diagram’s PR guard. `git diff --check` passed against the PR base. Configured local CI passed 13 tests (0 failed, 0 skipped) on the starting commit `c2bff5c`; rerun it after committing the log and plan. No new runtime tests are needed.
+
 ## Regression coverage
 
 Offline fixtures in `bootstrap/factory.test.mjs` exercise discovery and the poller's dispatch/publication paths without GitHub or BB calls.
