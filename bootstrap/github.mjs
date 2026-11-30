@@ -165,6 +165,18 @@ export function discover(gh, { bot, login, cursor, since, cutoff }) {
   return [...commandJobs, ...reviewJobs].sort((a, b) => a.time - b.time || a.job.commentId - b.job.commentId).map(({ job }) => job).concat(issueJobs);
 }
 
+export function getSubmittedReviews(gh, number) {
+  const path = `pulls/${number}/reviews`;
+  const reviews = new Map();
+  for (const review of gh.pages(`${path}?per_page=100`)) {
+    const { id } = review;
+    if (!validId(id) || !Number.isFinite(reviewSubmissionTime(review)) || reviews.has(id)) continue;
+    const comments = gh.pages(`${path}/${id}/comments?per_page=100`);
+    reviews.set(id, { ...review, comments });
+  }
+  return [...reviews.values()];
+}
+
 export function getSpecs(gh, pr) {
   if (pr.changed_files > 3000) throw new Error('GitHub exposes only the first 3,000 changed PR files; split this spec PR');
   const files = gh.pages(`pulls/${pr.number}/files?per_page=100`);

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { bbJSON, command, commentFlow, flows, ghJSON, git, issueFlow, labels, marker, parseCommentCommand, runChecks } from './core.mjs';
-import { discover, getSpecs, github, issueBranch, removeLabel } from './github.mjs';
+import { discover, getSpecs, getSubmittedReviews, github, issueBranch, removeLabel } from './github.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const local = join(root, 'bootstrap', '.factory-local');
@@ -87,6 +87,15 @@ export function prepare(gh, cfg, login, job, { atomicJSON, git, mkdtempSync } = 
       job.statusCommentId = status.id;
       if (!status.body?.startsWith(note)) feedbackStatus(gh, job, login, note);
       task.conversation = gh.comments(number);
+      task.reviews = getSubmittedReviews(gh, number);
+      if (job.reviewId != null) {
+        const selected = task.reviews.find(({ id }) => id === job.reviewId);
+        if (!selected) throw new Error(`Selected review ${job.reviewId} is missing from submitted review context`);
+        if (job.source === 'review' && !selected.comments.some(({ id }) => id === job.commentId)) {
+          throw new Error(`Triggering inline comment ${job.commentId} is missing from selected review ${job.reviewId}`);
+        }
+        task.selectedReviewId = selected.id;
+      }
     }
   } else {
     const issue = gh.issue(number);
