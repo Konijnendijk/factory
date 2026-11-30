@@ -29,7 +29,9 @@ The [PR comment](https://github.com/Konijnendijk/factory/pull/10#issuecomment-72
 
 - The read-only three-tree preview of the staged changes against `origin/main` (`1b97e19`, base `bbd5b30`) had no conflict markers. Both README sections survived. The offline suite on a temporary copy of the preview passed 47 tests (0 failed, 0 skipped), including refinement and legacy and `/factory` comment routing. No merge or history rewrite was performed.
 
-**Next: Reassess before marking the feedback ready.** Check the committed diff and the preview against `origin/main`. Use the post-commit configured local CI result to identify any remaining work.
+**Complete: Verify the conflict resolution at `cfeef5d`.** Reviewed the commit since `task.start`. A fresh read-only three-tree preview against fetched `origin/main` (`1b97e19`, base `bbd5b30`) had no conflict markers and retained both README sections. The offline suite on a temporary copy of that preview passed 47 tests (0 failed, 0 skipped), covering both the refinement guard and PR #9's slash and legacy comment routes.
+
+- Reran configured local CI at `cfeef5d` with `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/452ab395ffcad28f-Ha9mKB/task.json` from the control workspace: 13 passed, 0 failed, 0 skipped. `git diff --check bbd5b30..HEAD` passed. No implementation work remains.
 
 ## Regression coverage
 
