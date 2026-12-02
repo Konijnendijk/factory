@@ -70,7 +70,7 @@ For PR #4, address the three inline comments grouped under [review 6158008678](h
 
 ### Implementation progress
 
-- [x] Revised the [spec](../../specs/python-app-skeletons.md) for all three comments in one Markdown-only change.
+- [x] Commit `e522df5` revised the [spec](../../specs/python-app-skeletons.md) for all three selected comments. The review diff from `abfda7c` contains only the spec and this plan.
 
 | Review request | Resolution in the spec |
 | --- | --- |
@@ -81,5 +81,5 @@ For PR #4, address the three inline comments grouped under [review 6158008678](h
 ### Verification and knowledge base
 
 - [x] Compared the spec to all three selected comments and reviewed the diff from `abfda7c`. Both tables cover R1–R11, and the requirement anchors and relative links resolve. The full PR diff from `ac6a6b0` changes only the spec and plan and passes `git diff --check`.
-- [x] Before committing the revision, ran the configured local CI via `bootstrap/local-ci.mjs` from the control workspace: `node --test bootstrap/factory.test.mjs` passed (8 tests, 0 failures). Repeat this check after committing and report the result separately. The proposed Dagger, Hadolint, and Python checks were not implemented or run.
-- No knowledge-base changes were needed. R10 and the separate coding style follow-up remain in place.
+- [x] Reran configured local CI from the control workspace using `bootstrap/local-ci.mjs` after `e522df5`: `node --test bootstrap/factory.test.mjs` passed (8 tests, 0 failures). The proposed Dagger, Hadolint, and Python checks were not implemented or run.
+- No work remains in this spec-only review. The future implementation must validate the pinned Dagger and Docker setup, image archive handoff, and log retention before switching Factory's check. No knowledge-base changes were needed here; R10 and the separate coding style follow-up remain in place.
