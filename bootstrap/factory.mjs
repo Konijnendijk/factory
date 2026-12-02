@@ -67,6 +67,7 @@ const deferImplementation = Symbol('defer implementation until rediscovery');
 export function prepare(gh, cfg, login, job, { atomicJSON, git, mkdtempSync } = jobEffects) {
   const { flow, number, key } = job;
   const task = { flow, number, repo: cfg.repo, guidance: cfg.guidance, maxSteps: cfg.maxSteps };
+  const workflowArgs = { maxSteps: cfg.maxSteps };
   if (job.commentId) {
     const pr = gh.pr(number);
     // REST pull detail may not include labels on every API version.
@@ -109,9 +110,11 @@ export function prepare(gh, cfg, login, job, { atomicJSON, git, mkdtempSync } = 
   const dir = mkdtempSync(join(local, 'jobs', `${hash(key)}-`));
   if (flow === 'implementation' || flow === 'pr-comments') {
     const feedback = flow === 'pr-comments';
-    const type = task.issue?.type?.name ?? [...labels(task.issue ?? {})].find((label) => /^type:/i.test(label))?.slice(5).trim() ??
-      [...labels(task.issue ?? {})].find((label) => label.toLowerCase() !== 'default' && Object.hasOwn(cfg.guidance.implementation, label.toLowerCase())) ?? 'default';
-    task.implementationGuide = cfg.guidance.implementation[type.toLowerCase()] ?? cfg.guidance.implementation.default;
+    const issueLabels = [...labels(task.issue ?? {})];
+    const type = (task.issue?.type?.name ?? issueLabels.find((label) => /^type:/i.test(label))?.slice(5).trim() ??
+      issueLabels.find((label) => label.toLowerCase() !== 'default' && Object.hasOwn(cfg.guidance.implementation, label.toLowerCase())))?.toLowerCase();
+    task.implementationGuide = cfg.guidance.implementation[type ?? 'default'] ?? cfg.guidance.implementation.default;
+    if (!feedback && (type === undefined || type === 'task')) workflowArgs.useTaskModel = true;
     task.base = feedback ? task.pr.base.ref : cfg.defaultBranch;
     task.branch = feedback ? task.pr.head.ref : issueBranch(number);
     const startBranch = feedback ? task.branch : task.base;
@@ -134,7 +137,7 @@ export function prepare(gh, cfg, login, job, { atomicJSON, git, mkdtempSync } = 
   job.prepared = { checkout: task.checkout, start: task.start, planFile: task.planFile, branch: task.branch, base: task.base,
     commentBodyHash: task.comment && hash(task.comment.body),
     subject: task.issue && { title: task.issue.title, bodyHash: hash(task.issue.body ?? ''), discussion: discussion(task.conversation, login) } };
-  return relativePath(path);
+  return { task: relativePath(path), ...workflowArgs };
 }
 
 function feedbackStatus(gh, job, login, message) {
@@ -301,24 +304,24 @@ export function tick(gh, cfg, login, state, {
         return;
       }
     }
-    let path;
-    try { path = prepare(gh, cfg, login, job, prepareEffects); }
+    let args;
+    try { args = prepare(gh, cfg, login, job, prepareEffects); }
     catch (error) {
       fail(gh, login, job, error);
       save();
       return;
     }
-    if (path === deferImplementation) {
+    if (args === deferImplementation) {
       // Discovery scans all eligible issues, so it can recreate even the same key once clear.
       delete state.jobs[job.key];
       save();
       continue;
     }
-    job.task = path;
-    if (!path) { job.status = 'done'; job.message = 'No longer eligible or no added Markdown'; save(); return; }
+    job.task = args?.task ?? null;
+    if (!args) { job.status = 'done'; job.message = 'No longer eligible or no added Markdown'; save(); return; }
     job.status = 'dispatching';
     save();
-    const run = workflow(['workflows', 'run', '--file', `bootstrap/workflows/${job.flow}.js`, '--args', JSON.stringify({ task: job.task, maxSteps: cfg.maxSteps }), '--json']);
+    const run = workflow(['workflows', 'run', '--file', `bootstrap/workflows/${job.flow}.js`, '--args', JSON.stringify(args), '--json']);
     if (!run.runId) throw new Error('BB did not return a workflow run ID');
     job.runId = run.runId;
     job.status = 'running';
