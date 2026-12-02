@@ -46,7 +46,7 @@ For PR #4, revise the spec to address the nine inline comments grouped under [re
 
 ### Implementation progress
 
-- [x] Revised [the spec](../../specs/python-app-skeletons.md) against all nine selected comments. The step changes only the spec and this plan.
+- [x] Revised [the spec](../../specs/python-app-skeletons.md) against all nine selected comments in `598dd43`, the only implementation commit since `9c16e6e`. It changes only the spec and this plan.
 
 | Review request | Resolution in the spec |
 | --- | --- |
@@ -61,8 +61,7 @@ For PR #4, revise the spec to address the nine inline comments grouped under [re
 
 ### Verification and knowledge base
 
-- Started this review at `9c16e6e` with a clean checkout and no commits since `task.start`. The PR diff against its base is only this plan and the spec; `git diff --check ac6a6b0...HEAD` passed. The previous review is already reflected in the spec.
-- Baseline configured local CI passed via `bootstrap/local-ci.mjs`: 8 Node bootstrap tests, 0 failures. Post-commit CI is the existing Node bootstrap check, not a run of the proposed Python or Dagger checks.
-- [x] Checked the revision against all nine inline comments. Verified that the acceptance criteria and testing plan both cover R1–R10, that every requirement link resolves, and that the design and planned checks agree on unit and property examples, Compose stop and logs, and the entry point.
-- [x] Confirmed the diff changes only the spec and plan and passes `git diff --check`.
-- Knowledge-base changes in this PR: none. The future implementation must add discoverable testing best practices covering unit, property-based, and smoke tests; keep the separate coding style entry as follow-up work.
+- [x] Reviewed `598dd43` against all nine selected comments and confirmed the previous review's requirements still apply. Checked that both tables cover R1–R10, that the requirement anchors and relative file links resolve, and that the design and planned checks agree on unit and property-based examples, Compose stop and log retention, and the local entry point.
+- [x] Confirmed that the full PR diff against `ac6a6b0` changes only the spec and plan and passes `git diff --check`.
+- [x] Reran the configured local CI from the control workspace after `598dd43` using `bootstrap/local-ci.mjs`: `node --test bootstrap/factory.test.mjs` passed (8 tests, 0 failures). The proposed Python and Dagger checks were not implemented or run.
+- No remaining work for this spec revision. The future implementation must validate nested Docker, the image archive handoff, and log retention before switching Factory's check. It must also add indexed testing best practices covering unit, property-based, and smoke tests. The separate coding style entry remains follow-up work. No knowledge-base files changed in this PR.
