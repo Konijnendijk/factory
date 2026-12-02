@@ -1,12 +1,8 @@
 # Knowledge base change log
 
-## 2026-12-02
-
-- Added cohesive paragraph guidance to the [writing style guide](writing-style.md).
-
 ## 2026-11-30
 
-- Added the [writing style guide](writing-style.md) for clear sentences, explicit references, and list choices.
+- Added the [writing style guide](writing-style.md) for clear sentences, cohesive paragraphs, explicit references, and choosing between lists and prose.
 - The [PR feedback diagram](flows/pr-comments.md#pull-request-comments) includes reviews as well as comments.
 - The [refinement diagram](flows/refinement.md#refinement) shows that Factory does not refine an issue again after a matching PR opens, even if the PR later closes or merges.
 
