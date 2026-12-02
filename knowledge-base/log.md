@@ -1,5 +1,9 @@
 # Knowledge base change log
 
+## 2026-12-02
+
+- The [implementation diagram](flows/implementation.md#implementation) shows how Factory blocks pickup on open same-repository dependencies and rechecks eligibility when they close.
+
 ## 2026-11-30
 
 - The [PR feedback diagram](flows/pr-comments.md#pull-request-comments) includes reviews as well as comments.
