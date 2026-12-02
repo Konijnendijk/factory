@@ -1,4 +1,5 @@
 import { ghJSON, issueFlow, commentFlow, labels, marker, parseCommentCommand } from './core.mjs';
+import { parseDependencies } from './dependencies.mjs';
 
 // Query linked issues rather than guessing from arbitrary #mentions in a PR body.
 const prQuery = (states) => `query($owner: String!, $name: String!, $endCursor: String) {
@@ -14,6 +15,8 @@ const prQuery = (states) => `query($owner: String!, $name: String!, $endCursor: 
 const openPRQuery = prQuery('OPEN');
 const allPRQuery = prQuery('[OPEN, CLOSED, MERGED]');
 const validId = (id) => Number.isSafeInteger(id) && id > 0;
+// ghJSON reports HTTP failures via gh's stderr. Match only a confirmed 404.
+const isNotFound = (error) => /^gh exited \d+: gh: [^\r\n]* \(HTTP 404\)$/.test(error?.message);
 const reviewSubmissionTime = ({ state, submitted_at }) =>
   state !== 'PENDING' && typeof submitted_at === 'string' ? Date.parse(submitted_at) : NaN;
 
@@ -45,6 +48,20 @@ export function github(repo, request = ghJSON) {
   };
   const issue = (number) => api(`issues/${number}`);
   const pr = (number) => api(`pulls/${number}`);
+  const openDependencies = (body) => parseDependencies(body, repo).flatMap(({ number, pullOnly }) => {
+    // The issues endpoint covers the shared issue/PR number space and reports open/closed for both.
+    let item;
+    try {
+      item = issue(number);
+    } catch (error) {
+      if (isNotFound(error)) return [];
+      throw error;
+    }
+    if (item?.state !== 'open' && item?.state !== 'closed') {
+      throw new Error(`GitHub returned an invalid state for dependency #${number}`);
+    }
+    return item.state === 'open' && (!pullOnly || item.pull_request) ? [number] : [];
+  });
   const comments = (number) => pages(`issues/${number}/comments?per_page=100`);
   const addLabel = (number, label) => write('POST', `issues/${number}/labels`, { labels: [label] });
   const editComment = (id, body) => write('PATCH', `issues/comments/${id}`, { body });
@@ -72,8 +89,7 @@ export function github(repo, request = ghJSON) {
           (review.pull_request_url != null && !samePull(review.pull_request_url))) return null;
       return inline ?? review;
     } catch (error) {
-      // ghJSON reports HTTP failures via gh's stderr. Only treat a not-found response as a missing trigger.
-      if (/^gh exited \d+: gh: [^\r\n]* \(HTTP 404\)$/.test(error.message)) return null;
+      if (isNotFound(error)) return null;
       throw error;
     }
   };
@@ -83,7 +99,7 @@ export function github(repo, request = ghJSON) {
     const body = `${text}\n\n${tag}`;
     return existing ?? write('POST', `issues/${number}/comments`, { body });
   };
-  return { api, pages, issue, pr, linkedPR, openPRs, allPRs, comments, getComment, getCommandMessage, canCommand, statusComment, editComment, addLabel, write };
+  return { api, pages, issue, pr, openDependencies, linkedPR, openPRs, allPRs, comments, getComment, getCommandMessage, canCommand, statusComment, editComment, addLabel, write };
 }
 
 export const issueBranch = (number) => `factory/issue-${number}`;

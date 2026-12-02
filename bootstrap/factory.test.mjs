@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { commentFlow, issueFlow, marker, parseCommentCommand } from './core.mjs';
+import { parseDependencies } from './dependencies.mjs';
 import { prepare, publish } from './factory.mjs';
 import { discover, getSpecs, github } from './github.mjs';
 
@@ -20,6 +21,103 @@ test('issue routes honor labels, open state, and existing PRs', () => {
   assert.equal(issueFlow({ ...issue, state: 'closed' }), null);
   assert.equal(issueFlow({ ...issue, labels: tags('ready-for-implementation') }), null);
   assert.equal(issueFlow(pr), null);
+});
+
+const dependencyRepo = 'example/factory.js';
+
+test('dependency parser ignores absent, empty, and None sections', () => {
+  for (const body of [null, '', '## Outcome\n#1', '## Dependencies list\n#1', '## Dependencies',
+    '## Dependencies\nNone\n## Testing Plan\n#2', '## Dependencies\n<!-- Add #1 here -->']) {
+    assert.deepEqual(parseDependencies(body, dependencyRepo), [], body ?? 'null');
+  }
+});
+
+test('dependency parser reads only the Dependencies section, including subsections', () => {
+  const body = [
+    '<!--', '## Dependencies', '#1', '-->',
+    '```md', '<!--', '## Dependencies', '#2', '```',
+    '## Outcome', '#3',
+    '  ## Dependencies ##',
+    '<!-- Template example: #4', '## Testing', '#5', '-->',
+    '- #6 <!-- #7 -->',
+    '~~~text', '#8', '## Testing', '~~~~',
+    '### Required', '- #9',
+    '# Notes', '#10',
+  ].join('\r\n');
+  assert.deepEqual(parseDependencies(body, dependencyRepo).map(({ number }) => number), [6, 9]);
+});
+
+test('dependency parser recognizes and deduplicates documented same-repository issue and PR references', () => {
+  const body = [
+    '## Dependencies',
+    '- #12, GH-13, Example/Factory.js#14',
+    '- [Issue](https://github.com/example/factory.js/issues/15?x=y#issuecomment-99)',
+    '- <https://github.com/EXAMPLE/factory.js/pull/16#discussion_r123>',
+    '- https://github.com/example/factory.js/pull/17, then #17.',
+    '- GH-12, https://github.com/example/factory.js/pull/16, #15.',
+  ].join('\n');
+  assert.deepEqual(parseDependencies(body, dependencyRepo), [
+    { number: 12, pullOnly: false }, { number: 13, pullOnly: false }, { number: 14, pullOnly: false },
+    { number: 15, pullOnly: false }, { number: 16, pullOnly: true }, { number: 17, pullOnly: false },
+  ]);
+});
+
+test('foreign, unsupported, and malformed dependency references do not become local references', () => {
+  const body = [
+    '## Dependencies',
+    '- other/factory.js#20, example/other#21, https://github.com/other/factory.js/issues/22#23',
+    '- https://github.com.example.com/example/factory.js/pull/24?q=#25',
+    '- //other.example/example/factory.js/issues/26?q=#27',
+    '- https://github.com/example/factory.js/discussions/28, https://github.com/example/factory.js/issues/29/not-an-issue',
+    '- #0, #9007199254740992, #30suffix, GH-31-extra',
+  ].join('\n');
+  const gh = github(dependencyRepo, () => assert.fail('Unexpected GitHub request'));
+  assert.deepEqual(gh.openDependencies(body), []);
+  assert.deepEqual(gh.openDependencies(null), []);
+});
+
+test('dependency lookup uses the configured repository and returns only open targets', () => {
+  const targets = new Map([
+    [1, { state: 'closed' }], // Closed issue.
+    [2, { state: 'closed', pull_request: { merged_at: '2026-01-01T00:00:00Z' } }],
+    [3, { state: 'closed', pull_request: { merged_at: null } }],
+    [5, { state: 'open', pull_request: { merged_at: null } }],
+    [6, { state: 'open' }],
+    [7, { state: 'open' }], // Issue exists, but an explicit PR reference must not match it.
+  ]);
+  const requests = [];
+  const gh = github(dependencyRepo, (args) => {
+    requests.push(args);
+    const item = targets.get(Number(args.at(-1).split('/').at(-1)));
+    if (!item) throw new Error('gh exited 1: gh: Not Found (HTTP 404)');
+    return item;
+  });
+  assert.deepEqual(gh.openDependencies('## Dependencies\n#4'), []);
+  const body = [
+    '## Dependencies',
+    '#1 GH-2 example/factory.js#3 #4',
+    'https://github.com/example/factory.js/pull/5',
+    '#6 example/factory.js#6',
+    'https://github.com/example/factory.js/pull/7',
+  ].join('\n');
+  assert.deepEqual(gh.openDependencies(body), [5, 6]);
+  assert.deepEqual(requests, [4, 1, 2, 3, 4, 5, 6, 7].map((number) => ['api', `repos/${dependencyRepo}/issues/${number}`]));
+});
+
+test('dependency lookup surfaces non-404 failures even after finding an open target', () => {
+  for (const message of [
+    'gh exited 1: gh: Forbidden (HTTP 403)', 'gh exited 1: gh: Rate limited (HTTP 429)',
+    'gh exited 1: gh: Server Error (HTTP 500)', 'connection failed (maybe HTTP 404)',
+  ]) {
+    const failure = new Error(message);
+    const gh = github(dependencyRepo, (args) => {
+      if (args.at(-1).endsWith('/1')) return { state: 'open' };
+      throw failure;
+    });
+    assert.throws(() => gh.openDependencies('## Dependencies\n#1 #2'), (error) => error === failure);
+  }
+  const gh = github(dependencyRepo, () => null);
+  assert.throws(() => gh.openDependencies('## Dependencies\n#2'), /invalid state for dependency #2/);
 });
 
 const closedPR = { ...pr, state: 'closed', labels: [] };
