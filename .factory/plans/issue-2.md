@@ -4,12 +4,12 @@
 
 Write a standalone specification for the Python webhook-to-Temporal bridge and Temporal worker skeletons and their local build, startup tests, and static checks. This is a `type:spec` change: describe the future implementation, without adding application code, dependencies, CI configuration, or follow-up issues.
 
-For PR #4, revise the spec to address the six inline comments grouped under [review 6117893640](https://github.com/Konijnendijk/factory/pull/4#pullrequestreview-6117893640). The deliverable is still Markdown only; the requirements below describe future implementation.
+For PR #4, revise the spec to address the nine inline comments grouped under [review 6119602221](https://github.com/Konijnendijk/factory/pull/4#pullrequestreview-6119602221). Keep the accepted work from the earlier review. The deliverable is still Markdown only; the revised requirements describe future implementation.
 
 ## Original progress
 
 - [x] Authored the [Python app skeletons spec](../../specs/python-app-skeletons.md) using the [spec template](../templates/spec.md) and [spec guidance](../guidance/spec.md). It defines uv dependency management, the future Factory check transition to local Dagger, both Behave/Compose startup checks, and Python style and static verification. Each acceptance criterion and planned check links to numbered requirements.
-- [x] Reviewed the spec against the issue, the owner's clarifications, the spec template, and the existing checkout. No requirements or CI fixes remain for this spec-only change.
+- [x] Reviewed the original spec against the issue, the owner's clarifications, the spec template, and the existing checkout.
 
 ## Decisions
 
@@ -23,7 +23,7 @@ For PR #4, revise the spec to address the six inline comments grouped under [rev
 - Reviewed the requirement links in the acceptance criteria and testing plan. The spec maps the bridge TCP and worker process checks to the owner's minimum startup criteria and defines the Dagger transition and coding style without implementing them.
 - After the implementation commit, reran configured local CI via `bootstrap/local-ci.mjs`: `node --test bootstrap/factory.test.mjs` passed (8 tests, 0 failures). These tests cover the existing bootstrap. The proposed Dagger, Ruff, and Behave/Compose checks were not implemented or run.
 
-## PR #4 review progress
+## PR #4 previous review (6117893640)
 
 - [x] Revised the scope, requirements, design, acceptance criteria, and testing plan in the [spec](../../specs/python-app-skeletons.md). Commit `7a27688` is the only implementation commit since the review baseline (`c3f8db9`) and changes only the spec and this plan. Both minimum startup criteria and all non-goals are unchanged.
 
@@ -40,5 +40,29 @@ For PR #4, revise the spec to address the six inline comments grouped under [rev
 
 - [x] Cross-checked the revised spec against all six inline comments. Verified that the acceptance criteria and testing plan both cover R1–R8 and that their requirement links resolve. The committed review diff passed `git diff --check`.
 - [x] Reran configured local CI via `bootstrap/local-ci.mjs` from the control workspace after the spec revision: `node --test bootstrap/factory.test.mjs` passed (8 tests, 0 failures). Bootstrap code and CI configuration are unchanged.
-- Remaining work for this PR: none. The proposed static and smoke checks were not implemented or run. Before switching Factory's check, the future implementation must validate nested Docker and the image archive handoff.
-- Knowledge-base updates: none for this PR. Keep the separate coding style entry as follow-up work.
+- The proposed static and smoke checks were not implemented or run. Before switching Factory's check, the future implementation must validate nested Docker and the image archive handoff.
+
+## PR #4 selected review (6119602221)
+
+### Implementation progress
+
+- [x] Revised [the spec](../../specs/python-app-skeletons.md) against all nine selected comments. The step changes only the spec and this plan.
+
+| Review request | Resolution in the spec |
+| --- | --- |
+| [Explain the actual problem](https://github.com/Konijnendijk/factory/pull/4#discussion_r4744759021) | The provisional Node bootstrap lacks the intended Temporal and Pi setup. The skeletons and local checks are the first step, not a full integration. |
+| [Stop Compose rather than removing the stack](https://github.com/Konijnendijk/factory/pull/4#discussion_r4744846905) | R4 and AC3 require `docker compose stop` and retained logs on both outcomes. The design and tests cover capture before daemon release and preservation of the original failure. |
+| [Add unit and property-based test examples](https://github.com/Konijnendijk/factory/pull/4#discussion_r4744882819) | R5 and R9 require pytest and Hypothesis examples for both apps and run them in future local CI. R10 and AC9 require indexed testing best practices. |
+| [Remove signature-level typing detail](https://github.com/Konijnendijk/factory/pull/4#discussion_r4744899257) | R6 drops the explicit `self` and `cls` guidance, keeps static type verification, and covers all Python test code. |
+| [Rename the Compose file](https://github.com/Konijnendijk/factory/pull/4#discussion_r4744943591), [prefer defaults](https://github.com/Konijnendijk/factory/pull/4#discussion_r4744951438) | The design uses `tests/smoke/docker-compose.yaml`, normal tool discovery, and separate explicit unit and smoke paths so either suite can run independently. |
+| [Clarify app image installation](https://github.com/Konijnendijk/factory/pull/4#discussion_r4744965674) | The design explains why each image uses the shared lock but installs only its own app and runtime dependencies. |
+| [Prefer direct Dagger invocation](https://github.com/Konijnendijk/factory/pull/4#discussion_r4745016166) | The design spells out the Dagger command and limits the shared launcher to supplying exact tracked lint paths without Git metadata or shell-specific arguments. |
+| [Explain the standard Dagger/Docker path](https://github.com/Konijnendijk/factory/pull/4#discussion_r4745074619) | The design uses Dagger's built-in image build and archive support and the pinned Docker and Compose CLI, not an unpinned Docker module. It explains the isolated image handoff and identifies compatibility checks to run before adopting it. |
+
+### Verification and knowledge base
+
+- Started this review at `9c16e6e` with a clean checkout and no commits since `task.start`. The PR diff against its base is only this plan and the spec; `git diff --check ac6a6b0...HEAD` passed. The previous review is already reflected in the spec.
+- Baseline configured local CI passed via `bootstrap/local-ci.mjs`: 8 Node bootstrap tests, 0 failures. Post-commit CI is the existing Node bootstrap check, not a run of the proposed Python or Dagger checks.
+- [x] Checked the revision against all nine inline comments. Verified that the acceptance criteria and testing plan both cover R1–R10, that every requirement link resolves, and that the design and planned checks agree on unit and property examples, Compose stop and logs, and the entry point.
+- [x] Confirmed the diff changes only the spec and plan and passes `git diff --check`.
+- Knowledge-base changes in this PR: none. The future implementation must add discoverable testing best practices covering unit, property-based, and smoke tests; keep the separate coding style entry as follow-up work.

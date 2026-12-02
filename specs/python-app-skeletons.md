@@ -2,11 +2,11 @@
 
 ## Problem and intended outcome
 
-Factory currently verifies its Node bootstrap. Before adding webhook handling or Temporal workflows, it needs two runnable Python entry points and a repeatable local check that builds both apps, verifies that they start, and checks the source and documentation.
+Factory relies on a provisional Node bootstrap workflow and does not yet have its intended Temporal and Pi setup. The first step is to establish runnable Python skeletons for the webhook-to-Temporal bridge and Temporal worker, with repeatable local checks that build, start, and verify both apps.
 
 ## Scope and non-goals
 
-This spec covers the webhook-to-Temporal bridge and Temporal worker skeletons, uv dependency management, local Dagger CI, startup tests with Behave and Docker Compose, Python style, typing and import boundaries, and JSON and Markdown linting.
+This spec covers the two skeletons, uv dependency management, local Dagger CI, unit and property-based test examples, startup tests with Behave and Docker Compose, Python style, typing and import boundaries, and JSON and Markdown linting. The full Temporal and Pi integration is out of scope.
 
 The skeletons do not accept or forward webhooks, connect to Temporal, poll for work, or run workflows or activities. Do not add unused dependencies, a live Temporal service, or a bridge health endpoint for these checks. Hosted CI and continuous delivery are out of scope. Publish a separate coding style entry in the knowledge base as follow-up work; this spec defines the initial style rules.
 
@@ -26,15 +26,15 @@ Provide a runnable Python entry point for the Temporal worker skeleton. The work
 
 ### R4. Compose smoke tests
 
-Use Behave to define and run one startup scenario per app and to manage the lifecycle of the Compose test stack. Run the exact app images built by the current check. Bound each startup wait and fail if the service exits before passing or misses its deadline. Report the failing service and its diagnostics, and tear down the stack on success and failure.
+Use Behave to define and run one startup scenario per app and to manage the Compose test stack. Run the exact app images built by the current check. Bound each startup wait and fail if the service exits before passing or misses its deadline. Report the failing service and its diagnostics. Stop the stack on success and failure without removing its resources. Make the logs available after the check ends.
 
 ### R5. Local Dagger CI
 
-Provide one documented local entry point for developers and Factory. Use Dagger to verify locks, run static checks, build both app images, and run both Behave scenarios in an isolated Docker environment. A failure in any required stage must make the entry point exit nonzero. In the future implementation, replace the Node bootstrap test command in [Factory's configured checks](../.factory/config.json) with this entry point. Do not add hosted CI or require deployment credentials.
+Provide one documented local entry point for developers and Factory. Use Dagger to verify locks, run static checks and the Python unit suite, build both app images, and run both Behave scenarios in an isolated Docker environment. A failure in any required stage must make the entry point exit nonzero. In the future implementation, replace the Node bootstrap test command in [Factory's configured checks](../.factory/config.json) with this entry point. Do not add hosted CI or require deployment credentials.
 
 ### R6. Python style and static verification
 
-Follow PEP 8 naming conventions and use absolute imports across packages. Require parameter and return annotations on functions and methods in both apps and the Python smoke-test code, including Behave steps and hooks. Leave implicit `self` and `cls` parameters unannotated. Configure mypy with `disallow_untyped_defs` to reject missing or incomplete annotations and check type compatibility. Enable Ruff `ANN204` to require explicit return annotations on special methods, including `__init__`. Do not suppress missing-import diagnostics globally.
+Follow PEP 8 naming conventions and use absolute imports across packages. Require parameter and return annotations on functions and methods in both apps and all Python test code, including Behave steps and hooks. Configure mypy with `disallow_untyped_defs` to reject missing or incomplete annotations and check type compatibility. Enable Ruff `ANN204` to require explicit return annotations on special methods, including `__init__`. Do not suppress missing-import diagnostics globally.
 
 Use shared Ruff lint and format settings for the same Python sources. In addition to naming and import order, enable `C901` (complexity limit of 10), `PLR0912` (at most 12 branches), and `PLR0913` (at most 5 arguments, under Ruff's counting rules). Run both Ruff checks without fixing files. Document any narrowly scoped rule exceptions in the shared configuration.
 
@@ -46,17 +46,27 @@ Configure Import Linter with both app packages as roots. An `independence` contr
 
 Use one ESLint invocation with the `@eslint/json` and `@eslint/markdown` language plugins to lint tracked `.json` and `.md` files, including files in dot directories. Check JSON syntax and reject duplicate keys. Check GitHub Flavored Markdown, including YAML front matter handling, and reject empty links. Treat findings as errors and do not rewrite files.
 
+### R9. Unit and property-based tests
+
+Use pytest for unit tests and Hypothesis for property-based tests. For each app, provide at least one runnable example of a fixed-input unit test and one runnable example that checks a property over generated inputs. Use deterministic code that can run without Docker, network services, or a Temporal server; do not add application behavior just to give the examples something to test.
+
+### R10. Testing best practices
+
+Add an indexed knowledge-base entry that explains when to use unit, property-based, and smoke tests, where to put them, and how to run them and the full local check. Follow the [knowledge-base writing guide](../knowledge-base/writing-knowledge-entries.md).
+
 ## Acceptance criteria
 
 | Criterion | Observable outcome | Requirements |
 | --- | --- | --- |
 | AC1 | A fresh checkout can install from the committed Python lock. A missing or stale lock fails verification. App images contain only the selected app and its runtime dependencies, not verification tools. | [R1](#r1-uv-dependency-management) |
 | AC2 | The bridge Behave scenario opens a TCP connection to the bridge from the Compose network, and the worker scenario observes the worker entry-point process running. Neither needs a webhook or Temporal service. | [R2](#r2-bridge-startup), [R3](#r3-worker-startup), [R4](#r4-compose-smoke-tests) |
-| AC3 | An unavailable bridge port or an early worker exit fails the relevant scenario within its startup deadline with service diagnostics. Behave removes the test stack on success and failure. | [R2](#r2-bridge-startup), [R3](#r3-worker-startup), [R4](#r4-compose-smoke-tests) |
-| AC4 | Factory and developers use the same local entry point. It checks locks, runs the static checks, builds both app images, and runs both smoke scenarios against those exact images without pushing or pulling the app images. Any required stage failure returns a nonzero status. | [R1](#r1-uv-dependency-management), [R4](#r4-compose-smoke-tests), [R5](#r5-local-dagger-ci), [R6](#r6-python-style-and-static-verification), [R7](#r7-python-import-boundaries), [R8](#r8-json-and-markdown-linting) |
+| AC3 | An unavailable bridge port or an early worker exit fails the relevant scenario within its startup deadline with service diagnostics. On success and failure, Behave stops the stack without removing it, and the runner makes the logs available after the check. | [R2](#r2-bridge-startup), [R3](#r3-worker-startup), [R4](#r4-compose-smoke-tests) |
+| AC4 | Factory and developers use the same local entry point. It checks locks, runs the static checks and unit suite, builds both app images, and runs both smoke scenarios against those exact images without pushing or pulling the app images. Any required stage failure returns a nonzero status. | [R1](#r1-uv-dependency-management), [R4](#r4-compose-smoke-tests), [R5](#r5-local-dagger-ci), [R6](#r6-python-style-and-static-verification), [R7](#r7-python-import-boundaries), [R8](#r8-json-and-markdown-linting), [R9](#r9-unit-and-property-based-tests) |
 | AC5 | Shared Ruff checks reject lint, structure, and format violations in the apps and Python test code. Mypy rejects missing annotations and incompatible types. The checks do not rewrite files. | [R6](#r6-python-style-and-static-verification) |
 | AC6 | Import Linter accepts the independent packages and rejects an import path between them in either direction. | [R7](#r7-python-import-boundaries) |
 | AC7 | The shared ESLint check accepts clean tracked JSON and Markdown. Malformed JSON, a duplicate JSON key, or an empty Markdown link fails verification without rewriting files. | [R8](#r8-json-and-markdown-linting) |
+| AC8 | The unit suite discovers and runs a fixed-input example and a Hypothesis property for each app without Docker or external services. | [R9](#r9-unit-and-property-based-tests) |
+| AC9 | The knowledge-base index links to testing best practices covering test selection, layout, and commands. | [R10](#r10-testing-best-practices) |
 
 ## High Level Design
 
@@ -64,29 +74,43 @@ Use one ESLint invocation with the `@eslint/json` and `@eslint/markdown` languag
 
 | Path | Purpose |
 | --- | --- |
-| `pyproject.toml`, `uv.lock` | Root uv workspace and shared verification group; Ruff, mypy, and Import Linter configuration. |
+| `pyproject.toml`, `uv.lock` | Root uv workspace and `dev` dependency group; Ruff, mypy, and Import Linter configuration. |
 | `apps/bridge/` | App manifest, `src/factory_bridge/` with a runnable entry point, and a Dockerfile. |
 | `apps/worker/` | App manifest, `src/factory_worker/` with a runnable entry point, and a Dockerfile. |
-| `tests/smoke/compose.yaml` | Bridge and worker test services and an on-demand TCP probe. |
-| `tests/smoke/features/` | Startup feature file, Compose lifecycle in `environment.py`, and Python step definitions in `steps/`. |
-| `ci/check.mjs`, `ci/dagger/` | Shared local launcher and a Dagger module exposing `check`. |
-| `ci/lint/` | ESLint configuration, Node package manifest, and npm lockfile. |
+| `tests/unit/` | Pytest `test_*.py` files and Hypothesis examples for both apps. |
+| `tests/smoke/docker-compose.yaml` | Bridge and worker test services and an on-demand TCP probe. |
+| `tests/smoke/features/` | Behave feature file, Compose lifecycle in `environment.py`, and step definitions in `steps/`. |
+| `dagger.json` | Root Dagger module configuration. Use the SDK layout generated by `dagger init` for the module exposing `check`. |
+| `ci/check.mjs` | Thin launcher that supplies tracked lint paths to the Dagger CLI. |
+| `eslint.config.mjs`, `package.json`, `package-lock.json` | Root ESLint configuration and locked lint dependencies. |
+
+Keep each tool's normal discovery conventions. The explicit `tests/unit` and `tests/smoke/features` paths let the unit suite run without starting the smoke stack. Run Compose from `tests/smoke` so it finds `docker-compose.yaml` by default.
 
 ### Dependencies and static checks
 
-Use the repository root as the build context for both Dockerfiles so they can read the workspace manifests and lock. Each Dockerfile uses a locked sync for its selected workspace member with default dependency groups disabled; the runtime image contains that member, not the other app or test tools.
+Both Dockerfiles build from the repository root so uv can read the workspace manifests and the shared `uv.lock`. The lock fixes dependency versions for the whole workspace; it does not mean every image installs every dependency. Each build installs only its own app and the locked versions of the packages it needs at runtime. The other app and development tools are unnecessary in that image and stay out of it.
 
-Install both packages and the `verify` group in the Python check environment with `uv sync --locked --all-packages --group verify`. The group includes Ruff, mypy, Import Linter, and Behave. After the locked sync, run `uv run --no-sync ruff check apps tests/smoke`, `uv run --no-sync ruff format --check apps tests/smoke`, `uv run --no-sync mypy apps tests/smoke`, and `uv run --no-sync lint-imports` from the repository root. Install ESLint and both plugins with `npm ci` in `ci/lint/`. Run that ESLint binary from the repository root with the shared config, the tracked JSON and Markdown paths from the launcher, and `--max-warnings=0`, without `--fix`.
+In the Python check environment, run `uv sync --locked --all-packages` to install both apps and the `dev` group, which contains Ruff, mypy, Import Linter, pytest, Hypothesis, and Behave. Run these commands from the repository root:
+
+```sh
+uv run --no-sync ruff check apps tests
+uv run --no-sync ruff format --check apps tests
+uv run --no-sync mypy apps tests
+uv run --no-sync lint-imports
+uv run --no-sync pytest tests/unit
+```
+
+Install ESLint and both plugins with `npm ci` at the repository root. Run the installed ESLint binary once from the same directory with the tracked JSON and Markdown paths supplied by the launcher and `--max-warnings=0`, without `--fix`.
 
 Commit the Python, uv, Node, Docker/Compose and Dagger version pins with the CI configuration. Pin build and runner base images by digest and document the compatible Dagger CLI and engine version. Do not install unpinned tools on demand during verification.
 
 ### Dagger and Compose execution
 
-1. Run `node ci/check.mjs` from the repository root. The launcher gets the tracked lint paths with `git ls-files -z -- '*.json' '*.md'`, passes them to Dagger as data, and invokes the `check` function with the checkout source (for example, `dagger call -m ./ci/dagger check --source=.` with the lint manifest argument). Do not pass Git metadata, local Factory state, or environment caches into the build. In the future, Factory calls `node ci/check.mjs` and propagates its exit status.
-2. Dagger first verifies the locks and runs static checks in pinned tool environments. On success, build both Dockerfiles as single-platform container artifacts. Pass Docker-loadable archives of those artifacts to the smoke runner. A build or static failure stops the run before smoke testing.
-3. Use a runner with the locked Python verification environment, pinned Docker client, and Compose plugin. Bind it to a disposable Docker-in-Docker service. Give only the nested daemon the privileges it needs and keep its API on the private Dagger service network. Do not mount the host Docker socket or publish the daemon port to the host. Load the archives into that daemon, verify each loaded image ID against its archive's image configuration digest, and pass unique per-run tags for those IDs to Compose. Disable app image builds and pulls in the smoke run. This handoff needs no app image registry.
-4. From the repository root in the runner, invoke `uv run --no-sync behave tests/smoke/features`. A Behave `before_all` hook assigns a unique Compose project name and registers cleanup before resources are created. Each scenario starts its service using the shared Compose file on the project network. The bridge steps retry a TCP connection from a one-shot probe on that network using the `bridge` service name and documented port. The probe reuses the loaded bridge image with its entry point overridden. The worker steps inspect the worker container via the same daemon and check that its foreground Python entry point remains running for a short observation window with restarts disabled. Give both checks documented deadlines, bound each probe and Compose operation by the remaining time, and reject early exits. No host port is required.
-5. On a smoke failure, collect the affected service's status and logs before cleanup. Run `docker compose down --volumes --remove-orphans` from the registered cleanup on both success and failure, preserving the original failure and reporting cleanup failures. Dagger releases the disposable daemon at the end of the run. The launcher forwards the failing status for lock, static, build, smoke, or cleanup failures.
+1. The underlying command is `dagger call check --source=. --lint-manifest=<path>`. A source directory alone does not identify which files Git tracks, and Factory checks pass an executable and arguments without shell expansion. Developers and Factory use `node ci/check.mjs` from the repository root to generate the same path list without shell-specific argument handling or sending Git metadata to Dagger. The launcher reads the local Git index with `git ls-files -z -- '*.json' '*.md'`, passes the list as a manifest file, and forwards Dagger's exit status. Dagger handles all verification and excludes Git metadata, local Factory state, and environment caches from the checkout input.
+2. Dagger runs the locked installs, static checks, and unit suite in containers with pinned tools. On success, it uses its built-in Dockerfile build and image archive support to build both apps for the same platform. The design does not use `dagger.io/docker@main`: Dagger can build the images itself, and the smoke tests use the standard Docker and Compose CLI to run them.
+3. Dagger starts a disposable Docker daemon as a service for the smoke runner. Only that daemon gets the privileges it needs, and the runner reaches it over Dagger's private service network, not through a host socket or published port. The runner has the locked Python test environment, a pinned Docker client, and a pinned Compose plugin. It loads the image archives into the daemon with `docker load`, verifies the loaded image IDs against the archives' image configuration digests, and gives Compose unique tags for those IDs. Compose uses the locally loaded images without rebuilding or pulling them. No app image registry is needed.
+4. The runner invokes `uv run --no-sync behave tests/smoke/features` from the repository root. A Behave `before_all` hook assigns a unique Compose project name and registers cleanup before startup. Each scenario starts its service on the Compose project network. A one-shot probe reuses the bridge image with its entry point overridden and retries a TCP connection to `bridge` on the documented port. The worker steps use the same daemon to check that the worker's foreground Python process stays running for a short observation window with restarts disabled. Bound probes and startup operations by documented deadlines and reject early exits. Neither service publishes a host port.
+5. On failure, capture the affected service's status before stopping the stack. On both success and failure, the cleanup hook runs `docker compose stop` without removing resources. The stopped containers remain inspectable with `docker compose logs` until Dagger releases the daemon. Collect those logs before release and make them available after the check through its output or a documented artifact. Bound cleanup operations and report stop or log collection failures without replacing an earlier test failure. If the tests passed but cleanup failed, fail the check.
 
 ## Testing plan
 
@@ -96,13 +120,16 @@ These checks apply to the future implementation. This spec-only change does not 
 | --- | --- | --- | --- |
 | Locked install | Build check | Install from the lock in a clean checkout. Test a missing and a stale Python lock separately. Confirm neither app image contains verification tools or the other app. | [R1](#r1-uv-dependency-management) |
 | Ruff | Static check | Verify clean sources pass. Separately introduce an unsorted import, a function exceeding a structural limit, and a format deviation. Each fails without changing source. | [R6](#r6-python-style-and-static-verification) |
-| Mypy | Static check | Verify typed code passes. Separately remove a required annotation and introduce an incompatible return type; each fails. Include a negative case in a smoke-test step or hook. | [R6](#r6-python-style-and-static-verification) |
+| Mypy | Static check | Verify typed code passes. Separately remove a required annotation and introduce an incompatible return type; each fails. Exercise app code, a unit or property-based test, and a smoke-test step or hook. | [R6](#r6-python-style-and-static-verification) |
 | Import Linter | Static check | Verify both packages pass when independent. Check direct cross-package imports in both directions and an indirect import via a module in the graph; each breaks the contract. | [R7](#r7-python-import-boundaries) |
 | ESLint | Static check | Verify clean tracked JSON and Markdown pass, including dot-directory files and Markdown with YAML front matter. Separately introduce invalid JSON, a duplicate key, and an empty Markdown link. Each fails without rewriting files. | [R8](#r8-json-and-markdown-linting) |
+| Unit and property examples | Unit | After the locked install, run `uv run --no-sync pytest tests/unit` without Docker or network services. Confirm pytest discovers and passes both example types for each app. Introduce a failing assertion in each example type and verify pytest fails. | [R9](#r9-unit-and-property-based-tests) |
 | Bridge starts | End-to-end smoke | Connect from the Compose network without sending a webhook. With the port unavailable, confirm a bounded failure with bridge diagnostics. | [R2](#r2-bridge-startup), [R4](#r4-compose-smoke-tests) |
 | Worker starts | End-to-end smoke | Observe the worker running without a Temporal service. Force the worker to exit before passing and confirm a bounded failure with worker diagnostics. | [R3](#r3-worker-startup), [R4](#r4-compose-smoke-tests) |
-| Dagger and Factory | CI integration | Run the same launcher directly and through Factory. Verify stage ordering, both scenarios, and that running service image IDs match the current build archives in a fresh daemon with app image pulls disabled. Verify that lock, static, build, smoke, and cleanup failures propagate, and check that Compose resources are removed after both successful and failed smoke runs. | [R1](#r1-uv-dependency-management), [R4](#r4-compose-smoke-tests), [R5](#r5-local-dagger-ci), [R6](#r6-python-style-and-static-verification), [R7](#r7-python-import-boundaries), [R8](#r8-json-and-markdown-linting) |
+| Compose stop and logs | Smoke integration | For passing and failing scenarios, confirm the services are stopped but containers and their logs remain available until the daemon exits. Confirm the runner leaves readable logs after exit. Simulate a stop or log collection failure to verify it fails an otherwise passing check and does not mask an earlier scenario failure. | [R4](#r4-compose-smoke-tests), [R5](#r5-local-dagger-ci) |
+| Dagger and Factory | CI integration | Run `node ci/check.mjs` manually and through Factory. Verify tracked working-tree lint inputs, stage ordering, the unit suite, both smoke scenarios, and that service image IDs match the current build archives in a fresh daemon with app image pulls disabled. Verify that lock, static, unit, build, smoke, and cleanup failures propagate. | [R1](#r1-uv-dependency-management), [R4](#r4-compose-smoke-tests), [R5](#r5-local-dagger-ci), [R6](#r6-python-style-and-static-verification), [R7](#r7-python-import-boundaries), [R8](#r8-json-and-markdown-linting), [R9](#r9-unit-and-property-based-tests) |
+| Testing guidance | Documentation review | Follow the knowledge-base index link and check that the documented layout, test selection advice, and commands match the implementation. | [R10](#r10-testing-best-practices) |
 
 ## Dependencies, risks and open decisions
 
-The host needs Git, the supported Node and Dagger CLI versions, and a Docker-backed Dagger engine capable of running a privileged nested Docker service. Compose runs inside Dagger, not on the host. Restrict this entry point to trusted local checkouts. The nested daemon and image handoff are proposed, not verified by this spec: validate that the pinned engine supports the nested daemon and that its Docker version loads the Dagger archives for the supported platform. Document the supported setup, including any Docker Desktop constraints, before switching Factory's check. Fetching pinned tool images or dependencies may still require network access; the smoke run must not fetch app images.
+The host needs Git, the pinned Node and Dagger CLI versions, and a compatible Docker-backed Dagger engine. Compose runs inside Dagger, not on the host. Restrict this entry point to trusted local checkouts. This spec does not verify that the pinned engine can run the nested daemon or that the pinned Docker version can load the Dagger image archives on each supported platform. Validate both, check that logs remain accessible after the daemon exits, and document the supported setup, including any Docker Desktop constraints, before switching Factory's check. Fetching pinned tool images or dependencies may still need network access; Compose must not fetch app images.
