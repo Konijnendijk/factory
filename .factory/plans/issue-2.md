@@ -4,7 +4,7 @@
 
 Write a standalone specification for the Python webhook-to-Temporal bridge and Temporal worker skeletons and their local build, startup tests, and static checks. This is a `type:spec` change: describe the future implementation, without adding application code, dependencies, CI configuration, or follow-up issues.
 
-For PR #4, revise the spec to address the nine inline comments grouped under [review 6119602221](https://github.com/Konijnendijk/factory/pull/4#pullrequestreview-6119602221). Keep the accepted work from the earlier review. The deliverable is still Markdown only; the revised requirements describe future implementation.
+For PR #4, address the three inline comments grouped under [review 6158008678](https://github.com/Konijnendijk/factory/pull/4#pullrequestreview-6158008678): explain why the proposed Dagger launcher exists, prefer the Python SDK if a launcher is still needed, and specify Dockerfile linting in local CI. Preserve earlier requirements. This revision is Markdown only; it does not add a launcher, dependencies, Dockerfiles, or CI configuration.
 
 ## Original progress
 
@@ -42,7 +42,7 @@ For PR #4, revise the spec to address the nine inline comments grouped under [re
 - [x] Reran configured local CI via `bootstrap/local-ci.mjs` from the control workspace after the spec revision: `node --test bootstrap/factory.test.mjs` passed (8 tests, 0 failures). Bootstrap code and CI configuration are unchanged.
 - The proposed static and smoke checks were not implemented or run. Before switching Factory's check, the future implementation must validate nested Docker and the image archive handoff.
 
-## PR #4 selected review (6119602221)
+## PR #4 previous review (6119602221)
 
 ### Implementation progress
 
@@ -64,4 +64,22 @@ For PR #4, revise the spec to address the nine inline comments grouped under [re
 - [x] Reviewed `598dd43` against all nine selected comments and confirmed the previous review's requirements still apply. Checked that both tables cover R1–R10, that the requirement anchors and relative file links resolve, and that the design and planned checks agree on unit and property-based examples, Compose stop and log retention, and the local entry point.
 - [x] Confirmed that the full PR diff against `ac6a6b0` changes only the spec and plan and passes `git diff --check`.
 - [x] Reran the configured local CI from the control workspace after `598dd43` using `bootstrap/local-ci.mjs`: `node --test bootstrap/factory.test.mjs` passed (8 tests, 0 failures). The proposed Python and Dagger checks were not implemented or run.
-- No remaining work for this spec revision. The future implementation must validate nested Docker, the image archive handoff, and log retention before switching Factory's check. It must also add indexed testing best practices covering unit, property-based, and smoke tests. The separate coding style entry remains follow-up work. No knowledge-base files changed in this PR.
+- This review was complete at `abfda7c`. The future implementation must validate nested Docker, the image archive handoff, and log retention before switching Factory's check. It must also add indexed testing best practices covering unit, property-based, and smoke tests. The separate coding style entry remains follow-up work.
+
+## PR #4 selected review (6158008678)
+
+### Implementation progress
+
+- [x] Revised the [spec](../../specs/python-app-skeletons.md) for all three comments in one Markdown-only change.
+
+| Review request | Resolution in the spec |
+| --- | --- |
+| [Explain why `check.mjs` exists](https://github.com/Konijnendijk/factory/pull/4#discussion_r4775259642) | ESLint reads working-tree bytes for paths tracked in the local Git index. A filtered directory does not establish tracking, a committed snapshot misses local edits, and Factory passes fixed arguments without shell substitution. R8 and AC7 cover tracked files, dot directories, and exclusion of untracked files. |
+| [Use the Python SDK if needed](https://github.com/Konijnendijk/factory/pull/4#discussion_r4775301517) | Replaced the proposed Node launcher with a thin `ci/check.py` entry point using the locked Dagger Python SDK. It reads the local Git index and supplies only the resulting path list and a filtered working-tree directory to the pipeline. Developers and Factory use the same command, and planned checks cover unstaged edits, newly staged files, both callers, and failure propagation. |
+| [Add Dockerfile linting](https://github.com/Konijnendijk/factory/pull/4#discussion_r4775330479) | R11 and AC10 require check-only Hadolint for both app Dockerfiles. The design pins the lint image by digest. Planned static and CI checks cover both clean files, a violation in either, no rewrites, and image builds as a separate stage. |
+
+### Verification and knowledge base
+
+- [x] Compared the spec to all three selected comments and reviewed the diff from `abfda7c`. Both tables cover R1–R11, and the requirement anchors and relative links resolve. The full PR diff from `ac6a6b0` changes only the spec and plan and passes `git diff --check`.
+- [x] Before committing the revision, ran the configured local CI via `bootstrap/local-ci.mjs` from the control workspace: `node --test bootstrap/factory.test.mjs` passed (8 tests, 0 failures). Repeat this check after committing and report the result separately. The proposed Dagger, Hadolint, and Python checks were not implemented or run.
+- No knowledge-base changes were needed. R10 and the separate coding style follow-up remain in place.
