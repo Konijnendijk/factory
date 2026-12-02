@@ -14,8 +14,8 @@ The [selected review on PR #17](https://github.com/Konijnendijk/factory/pull/17#
 2. **Complete — Verify the original change.** Reviewed the guide against the course and the owner's clarification. Checked the OKF metadata, relative links, and scoped diff. Ran configured local CI and recorded the results in `2d0519f`.
 3. **Complete — Add cohesive paragraph guidance.** Commit `55c289a` added and cited the new section in [Writing style](../../knowledge-base/writing-style.md). It updated the OKF metadata and index description and added a dated change-log bullet.
 4. **Complete — Verify the paragraph guidance.** Reviewed the new section against the course, checked the metadata, links, and diff, and reran configured local CI at `55c289a`.
-5. **Complete — Consolidate the change log.** Folded the paragraph guidance into the original `2026-11-30` writing style guide bullet and removed the separate `2026-12-02` heading and bullet.
-6. **Complete — Verify the consolidated entry.** Checked the PR diff, the guide link, and the scope of the follow-up. Ran `git diff --check` and configured local CI after the edit.
+5. **Complete — Consolidate the change log.** Commit `4ef38d0` folded the paragraph guidance into the original `2026-11-30` writing style guide bullet and removed the separate `2026-12-02` heading and bullet from the PR.
+6. **Complete — Verify the consolidated entry.** Checked the full PR diff and the guide link, confirmed that unrelated entries are preserved, and reran configured local CI. No implementation work remains.
 
 ## Tests and evidence
 
@@ -36,10 +36,9 @@ The [selected review on PR #17](https://github.com/Konijnendijk/factory/pull/17#
 
 ### PR #17 selected review
 
-- **Checkout:** The review follow-up started with a clean checkout at `b722df95439c6cfe66210cb4f5c9042290050cb2`. There are no commits since that start. The PR diff against `69e3110a49c6a41b5f24f63b6fc7c36a96c140a7` adds two bullets linking to the same guide, one introducing it and the other announcing the paragraph guidance. The guide and index already cover cohesive paragraphs.
-- **Baseline checks:** `git diff --check 69e3110a49c6a41b5f24f63b6fc7c36a96c140a7..HEAD` passed. From the control workspace, `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/4a4b9c6c99f29fe7-NmPV7f/task.json` passed at the review baseline: 142 passed, 0 failed, 0 skipped. The regression suite does not verify change-log wording; the documentation checks below verify the consolidation. No new automated tests were needed.
-- **Documentation checks:** Against the original PR base (`69e3110`), the log adds exactly one bullet, under `2026-11-30`. The bullet describes cohesive paragraphs and links to the tracked `knowledge-base/writing-style.md`. Removing that bullet from the new log leaves the original log unchanged. The guide and index match the review baseline (`b722df9`).
-- **Final whitespace and CI checks before commit:** `git diff --check` and `git diff --check 69e3110` passed. The same configured local CI command passed after the log edit: 142 passed, 0 failed, 0 skipped.
+- **Checkout:** At the review baseline (`b722df9`), the PR added two bullets linking to the guide: one introducing it and one announcing the paragraph guidance. The only implementation commit since that baseline, `4ef38d0`, changed the log and plan. The guide and index still match the review baseline.
+- **Documentation checks:** Against the original PR base (`69e3110`), the log adds exactly one bullet under `2026-11-30`. It mentions cohesive paragraphs and links to the tracked `knowledge-base/writing-style.md`. Every pre-existing log entry is unchanged. A read-only three-way comparison with the local `origin/main` at `066c2d9` showed that the single guide entry applies without disturbing the newer, unrelated log entry on main.
+- **Whitespace and regression checks:** The working-tree, feedback, and full PR diffs passed `git diff --check`. Independently reran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/4a4b9c6c99f29fe7-NmPV7f/task.json` from the control workspace at `4ef38d0`: 142 passed, 0 failed, 0 skipped. The automated suite checks Factory workflows; manual review verifies the log wording and scope.
 
 ## Knowledge-base updates
 
