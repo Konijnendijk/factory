@@ -8,14 +8,15 @@ Use BB provider `pi`, model `openai-codex/gpt-6-luna`, and `high` reasoning for 
 
 - **Implemented:** The poller resolves the issue type once, using the existing precedence: GitHub issue type, `type:<name>` label, then configured label. Issue implementation opts in for `task` (case-insensitive) or an untyped issue. Explicit types can fall back to the default guide without opting in.
 - **Implemented:** The implementation workflow accepts an optional `useTaskModel` argument. Only the opted-in `Implement and test` call sets the provider, model, and reasoning. Planning and all other entry points continue to inherit settings.
-- **Remaining:** Run configured local CI after committing, then reassess readiness.
+- **Remaining:** None. Reviewed implementation commit `2eb0e23` against the acceptance criteria and confirmed it preserves guide routing and model inheritance outside the intended worker.
 
 ## Tests and evidence
 
 - **Offline component — poller dispatch:** Fake effects capture the workflow arguments and selected guide. Tests cover each task type source, conflicting type sources, untyped issues, and explicit spec, unknown, and default types. PR feedback and spec-to-issues preparation also omit the opt-in.
 - **Offline component — workflow script:** Stubbed workers verify the exact Luna override on opted-in implementation steps. They verify that planning, reassessment, implementation without opt-in, PR feedback, refinement, and spec-to-issues receive no model options.
-- **Pre-commit evidence:** `node --test bootstrap/factory.test.mjs` passed all 170 tests. `node bootstrap/factory.mjs --validate` validated all four BB workflows without starting a run.
-- **Baseline:** The `factory/issue-19` checkout was clean at `b38f20f632c610fc8f861e95435f51d986313240`, with no commits or diff since `task.start` and no existing issue plan. The poller currently resolves a type only for guide selection and dispatches with `task` and `maxSteps`. Both worker calls omit model settings. Configured local CI (`node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/4c673e2bc8bd31fc-qlxuLe/task.json`, run from the control workspace) passed 160 tests, with 0 failures and 0 skips. The baseline does not verify the new routing.
+- **Final local CI:** Re-ran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/4c673e2bc8bd31fc-qlxuLe/task.json` from the control workspace against implementation commit `2eb0e23`. All 170 tests passed, with 0 failures and 0 skips.
+- **Workflow validation:** `node bootstrap/factory.mjs --validate` validated all four BB workflows from the task checkout without starting a live run. `git diff --check` reported no whitespace errors.
+- **Baseline:** Configured local CI passed 160 tests at `b38f20f632c610fc8f861e95435f51d986313240`, before the override and its routing tests were added.
 
 ## Knowledge-base updates
 
