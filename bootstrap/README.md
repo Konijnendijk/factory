@@ -5,7 +5,7 @@ Four [BB workflows](workflows/) implement the [knowledge-base flows](../knowledg
 | Workflow | Trigger | Result |
 | --- | --- | --- |
 | [`refinement`](workflows/refinement.js) | Open `factory-managed` issue with neither `pending-questions` nor `ready-for-implementation` and [no matching PR in any state](#refinement-pr-guard) | Post questions and add `pending-questions`, or add `ready-for-implementation`. Remove `pending-questions` after answering to request a new assessment. |
-| [`implementation`](workflows/implementation.js) | Open `factory-managed` + `ready-for-implementation` issue with no open PR closing it (or on its `factory/issue-N` branch) | Plan, implement and run CI in steps. Open a `factory-managed` PR with `Closes #N`, then remove `ready-for-implementation` from the issue. |
+| [`implementation`](workflows/implementation.js) | Open `factory-managed` + `ready-for-implementation` issue with no open PR closing it (or on its `factory/issue-N` branch) and [no open dependencies](#implementation-dependencies) | Plan, implement and run CI in steps. Open a `factory-managed` PR with `Closes #N`, then remove `ready-for-implementation` from the issue. |
 | [`pr-comments`](workflows/pr-comments.js) | `/factory <feedback>` or legacy `@BOT` on an open `factory-managed` PR | Acknowledge the feedback, reuse the implementation loop, push to the existing PR branch, and edit the acknowledgement with the result. |
 | [`spec-to-issues`](workflows/spec-to-issues.js) | `/factory spec-to-issues` or legacy `@BOT spec-to-issues` on a closed PR | Read newly added Markdown from the PR and create `factory-managed` issues if it introduced a spec. |
 
@@ -36,10 +36,16 @@ Open, closed without merging, and merged PRs all count. Opening a matching PR en
 
 This guard applies only to bootstrap refinement. Implementation's duplicate-PR check still considers only open PRs.
 
+## Implementation dependencies
+
+In an issue's `## Dependencies` section, list issues or PRs in this repository as `#123`, `GH-123`, `OWNER/REPO#123`, or full GitHub `/issues/123` or `/pull/123` links. Missing targets and references to other repositories are ignored. Closed issues and PRs don't block implementation, even if a PR closed without merging.
+
+The poller checks dependencies when finding eligible implementation jobs and again before dispatch. Live polling adds `blocked` while any dependency is open. It rechecks on later polls and removes `blocked` once the last dependency closes. If the issue is still eligible, implementation can start without an issue edit or manual retry. Preview filters out issues with open dependencies but doesn't change labels. A dependency lookup failure doesn't count as clearance.
+
 ## Setup
 
 1. Use a **dedicated, persistent BB thread** in a control checkout that contains `bootstrap/`. Enable the plugin with `bb plugin enable workflows` if needed. Workers inherit the origin thread's provider, model, and permissions; they need shell/file access to that checkout. Install Node.js 20+, Git, and `gh` on the host (also Git Bash on Windows), and configure Git commit identity.
-2. Authenticate `gh` on GitHub.com with an account that can read collaboration permissions, manage issues and labels, create PRs, and push topic branches. Use the same account for polling and posting `/factory` commands, or use a dedicated Factory identity for polling. If you use legacy `@BOT` commands, post them from a different account with repository write access or higher. Create the three labels in the table. Use branch protection; the poller never merges.
+2. Authenticate `gh` on GitHub.com with an account that can read collaboration permissions, manage issues and labels, create PRs, and push topic branches. Use the same account for polling and posting `/factory` commands, or use a dedicated Factory identity for polling. If you use legacy `@BOT` commands, post them from a different account with repository write access or higher. Create the repository labels `factory-managed`, `pending-questions`, `ready-for-implementation`, and `blocked` before enabling live polling. Use branch protection; the poller never merges.
 3. The poller uses this repository's checked-in [`.factory/config.json`](../.factory/config.json) by default. It contains the local CI commands and points to [Factory guidance](../.factory/guidance/) and the shared GitHub [issue](../.github/ISSUE_TEMPLATE/factory.md) and [PR](../.github/pull_request_template.md) templates. Once these files are on the default branch, GitHub offers **Factory work item** in the new-issue chooser and pre-fills new PRs. The configured local CI expects `bootstrap/` to be on the target base branch. To use another config, pass `--config <path>`. Issue type comes from the GitHub type, `type:<name>`, or a mapped label. `task` is for scoped repository changes; `spec` is for authoring or revising a specification. Unmatched types use `default`. `bot` defaults to the authenticated `gh` handle.
 4. From the BB thread context, validate the sources and preview the current candidates without writing anything:
 

@@ -640,9 +640,10 @@ const pull = (number, state, { branch = 'feature', refs = [], moreRefs = false }
   number, state, headRefName: branch, closingIssuesReferences: { nodes: refs, pageInfo: { hasNextPage: moreRefs } },
 });
 
-function fakeGitHub(issues, prs = [], { incomplete = false } = {}) {
+function fakeGitHub(issues, prs = [], { incomplete = false, onBlockedWrite = () => {} } = {}) {
   const queries = [];
   const writes = [];
+  const reads = [];
   const gh = createGitHub(cfg.repo, (args, body) => {
     assert.equal(args[0], 'api');
     const base = `repos/${cfg.repo}/`;
@@ -657,18 +658,32 @@ function fakeGitHub(issues, prs = [], { incomplete = false } = {}) {
       return visible.length > 1 ? [page(visible.slice(0, 1), true), page(visible.slice(1), incomplete)] : [page(visible, incomplete)];
     }
     if (args[1] === '--method') {
-      writes.push({ method: args[2], path: args[3], body });
+      const [, , method, path] = args;
+      writes.push({ method, path, body });
+      const label = /^issues\/(\d+)\/labels(?:\/(blocked))?$/.exec(path.slice(base.length));
+      if (label && (label[2] || body?.labels.includes('blocked'))) {
+        const item = issues.find(({ number }) => number === Number(label[1]));
+        const names = item.labels.map(({ name }) => name);
+        assert.equal(names.includes('blocked'), method === 'DELETE', 'Redundant blocked label write');
+        item.labels = method === 'DELETE' ? tags(...names.filter((name) => name !== 'blocked')) : tags(...names, 'blocked');
+        onBlockedWrite(item, method);
+      }
       return {};
     }
-    const path = args.at(-1);
-    if (path === `${base}issues?state=open&per_page=100`) return [issues];
-    if (path === `${base}pulls?state=all&per_page=100`) return [[]];
-    const item = /^issues\/(\d+)$/.exec(path.slice(base.length));
-    if (item) return issues.find(({ number }) => number === Number(item[1]));
-    assert.match(path.slice(base.length), /^(?:issues(?:\/\d+)?|pulls)\/comments\?/);
+    const path = args.at(-1).slice(base.length);
+    reads.push(path);
+    if (path === 'issues?state=open&per_page=100') return [structuredClone(issues.filter(({ state }) => state === 'open'))];
+    if (path === 'pulls?state=all&per_page=100') return [[]];
+    const id = /^issues\/(\d+)$/.exec(path);
+    if (id) {
+      const item = issues.find(({ number }) => number === Number(id[1]));
+      if (!item) throw new Error('gh exited 1: gh: Not Found (HTTP 404)');
+      return structuredClone(item);
+    }
+    assert.match(path, /^(?:issues(?:\/\d+)?|pulls)\/comments\?/);
     return [[]];
   });
-  return { gh, queries, writes };
+  return { gh, queries, writes, reads };
 }
 
 // Keep the discovery window from advancing, so only the queued or running job is processed.
@@ -811,6 +826,213 @@ test('discovery blocks refinement for matching PRs in every state but implementa
     ['refinement', 4], ['implementation', 6], ['implementation', 7],
   ]);
   assert.deepEqual(queries, ['OPEN', '[OPEN, CLOSED, MERGED]']);
+});
+
+const readyWithDependencies = (number, body, blocked = false) => ({
+  ...snapshot(number, ready), body, labels: tags('factory-managed', 'ready-for-implementation', ...(blocked ? ['blocked'] : [])),
+});
+const implementationKey = ({ number, updated_at }) => `implementation:${number}:${updated_at}`;
+const labelWrites = (number) => [
+  { method: 'POST', path: `repos/${cfg.repo}/issues/${number}/labels`, body: { labels: ['blocked'] } },
+  { method: 'DELETE', path: `repos/${cfg.repo}/issues/${number}/labels/blocked`, body: undefined },
+];
+
+function offlinePoll(t, gh) {
+  let now = Date.parse(poll.cutoff) + 30_000;
+  t.mock.method(Date, 'now', () => now);
+  const state = { cursor: poll.cursor, jobs: {} };
+  const runs = [];
+  const tasks = new Map();
+  const clones = [];
+  const dirs = [];
+  const config = { ...cfg, defaultBranch: 'main', maxSteps: 6, guidance: { implementation: { default: 'task.md' } } };
+  const prepareEffects = {
+    mkdtempSync(prefix) { dirs.push(prefix); return `${prefix}offline`; },
+    git(_cwd, ...args) {
+      if (args.includes('clone')) clones.push(args.at(-1));
+      if (args[0] === 'rev-parse') return 'a'.repeat(40);
+    },
+    atomicJSON(path, task) { tasks.set(path.split(/[\\/]/).at(-2), task); },
+  };
+  const run = () => tick(gh, config, poll.login, state, {
+    save() {}, prepareEffects,
+    workflow(args) {
+      assert.deepEqual(args.slice(0, 4), ['workflows', 'run', '--file', 'bootstrap/workflows/implementation.js']);
+      const task = tasks.get(JSON.parse(args[5]).task.split('/').at(-2));
+      assert.ok(task);
+      runs.push(task);
+      return { runId: `run-${runs.length}` };
+    },
+  });
+  const next = () => { now += 60_000; run(); };
+  return { state, runs, clones, dirs, run, next };
+}
+
+test('dependency preview filters open targets but never writes labels', () => {
+  const waiting = readyWithDependencies(4, '## Dependencies\n#11');
+  const clear = readyWithDependencies(5, '## Dependencies\n#13', true);
+  const duplicate = readyWithDependencies(6, '## Dependencies\n#98');
+  const refinement = { ...snapshot(7), body: '## Dependencies\n#97' };
+  const ineligible = { ...snapshot(8, ready), labels: [], body: '## Dependencies\n#96' };
+  const { gh, reads, writes } = fakeGitHub([
+    snapshot(1, ready), readyWithDependencies(2, '## Dependencies'), readyWithDependencies(3, '## Dependencies\n#999'),
+    waiting, clear, duplicate, refinement, ineligible, snapshot(11), { ...snapshot(13), state: 'closed' },
+  ], [pull(12, 'OPEN', { refs: [closingRef(6)] })]);
+  assert.deepEqual(discover(gh, poll).map(({ number }) => number), [1, 2, 3, 5, 7, 11]);
+  assert.deepEqual(reads.filter((path) => /^issues\/\d+$/.test(path)), ['issues/999', 'issues/11', 'issues/13']);
+  assert.deepEqual(writes, []);
+  assert.ok(clear.labels.some(({ name }) => name === 'blocked'));
+});
+
+test('discovery does not enqueue a freshly unmarked issue if it changed during the label write', () => {
+  const item = readyWithDependencies(1, '## Dependencies\n#11', true);
+  const { gh, reads, writes } = fakeGitHub([item, { ...snapshot(11), state: 'closed' }, snapshot(12, { ...issue, labels: [] })], [], {
+    onBlockedWrite(current) { current.body = '## Dependencies\n#12'; },
+  });
+  assert.deepEqual(discover(gh, { ...poll, apply: true }), []);
+  assert.deepEqual(reads.filter((path) => /^issues\/\d+$/.test(path)), ['issues/11', 'issues/1', 'issues/12']);
+  assert.deepEqual(writes, [labelWrites(1)[1]]);
+});
+
+for (const advance of [false, true]) {
+  const variant = advance ? 'label writes advance the revision' : 'label writes keep the revision';
+  const onBlockedWrite = (item, method) => {
+    if (advance) item.updated_at = method === 'POST' ? poll.cutoff : '2026-01-01T12:03:00Z';
+  };
+
+  test(`live polling unblocks and dispatches once when ${variant}`, (t) => {
+    const item = readyWithDependencies(1, '## Dependencies\n#11 https://github.com/example/example/pull/12 #999');
+    const dependency = { ...snapshot(11), labels: [] };
+    const dependencyPR = snapshot(12, { ...pr, labels: [] });
+    const other = snapshot(2, ready);
+    const { gh, reads, writes } = fakeGitHub([item, dependency, dependencyPR, other], [], { onBlockedWrite });
+    const { state, runs, next, run } = offlinePoll(t, gh);
+
+    run();
+    assert.deepEqual(writes, [labelWrites(1)[0]]);
+    assert.deepEqual(Object.keys(state.jobs), [implementationKey(other)]);
+    assert.deepEqual(runs.map(({ issue }) => issue.number), [2]);
+    state.jobs[implementationKey(other)].status = 'done';
+
+    dependency.state = 'closed';
+    next();
+    assert.deepEqual(writes, [labelWrites(1)[0]]);
+    assert.deepEqual(runs.map(({ issue }) => issue.number), [2]);
+    assert.equal(reads.filter((path) => path === 'issues/12').length, 2);
+
+    dependencyPR.state = 'closed'; // Closing without merging also clears the gate.
+    next();
+    assert.deepEqual(writes, labelWrites(1));
+    assert.deepEqual(runs.map(({ issue }) => issue.number), [2, 1]);
+    assert.equal(runs[1].issue.updated_at, item.updated_at);
+    assert.deepEqual(runs[1].issue.labels, ready.labels);
+    assert.deepEqual(Object.keys(state.jobs), [implementationKey(other), implementationKey(item)]);
+    const job = state.jobs[implementationKey(item)];
+    assert.equal(job.revision, item.updated_at);
+    assert.equal(job.status, 'running');
+    job.status = 'done';
+    next();
+    next();
+    assert.equal(runs.length, 2);
+    assert.deepEqual(writes, labelWrites(1));
+  });
+
+  test(`dispatch defers a newly open dependency without holding up other work when ${variant}`, (t) => {
+    const item = readyWithDependencies(1, '## Dependencies\n#11');
+    const other = snapshot(2, ready);
+    const dependency = { ...snapshot(11), state: 'closed', labels: [] };
+    const { gh, reads, writes } = fakeGitHub([item, other, dependency], [], { onBlockedWrite });
+    const { state, runs, clones, dirs, next, run } = offlinePoll(t, gh);
+    const queued = discover(gh, poll);
+    for (const job of queued) state.jobs[job.key] = { ...job, status: 'queued' };
+    // The dependency reopens after discovery, before the queued job is prepared.
+    state.cursor = poll.cutoff;
+    dependency.state = 'open';
+    run();
+    assert.deepEqual(writes, [labelWrites(1)[0]]);
+    assert.equal(state.jobs[queued[0].key], undefined);
+    assert.deepEqual(runs.map(({ issue }) => issue.number), [2]);
+    assert.equal(dirs.length, 1);
+    assert.equal(clones.length, 1);
+    assert.ok(!reads.includes('issues/1/comments?per_page=100'));
+    state.jobs[queued[1].key].status = 'done';
+    next();
+    assert.equal(runs.length, 1);
+
+    dependency.state = 'closed';
+    next();
+    assert.deepEqual(writes, labelWrites(1));
+    assert.deepEqual(runs.map(({ issue }) => issue.number), [2, 1]);
+    assert.equal(runs[1].issue.updated_at, item.updated_at);
+    assert.deepEqual(runs[1].issue.labels, ready.labels);
+    const current = state.jobs[implementationKey(item)];
+    assert.equal(current.key === queued[0].key, !advance);
+    assert.equal(current.revision, item.updated_at);
+    assert.equal(current.status, 'running');
+    current.status = 'done';
+    next();
+    next();
+    assert.equal(runs.length, 2);
+    assert.equal(clones.length, 2);
+    assert.deepEqual(writes, labelWrites(1));
+  });
+}
+
+test('dispatch does not prepare a task from before clearing a blocked label', (t) => {
+  const item = readyWithDependencies(1, '## Dependencies\n#11', true);
+  const { gh, reads, writes } = fakeGitHub([item, { ...snapshot(11), state: 'closed' }], [], {
+    onBlockedWrite(issue) { issue.updated_at = poll.cutoff; },
+  });
+  const { state, runs, dirs, next, run } = offlinePoll(t, gh);
+  const [job] = discover(gh, poll);
+  state.jobs[job.key] = { ...job, status: 'queued' };
+  state.cursor = poll.cutoff;
+  run();
+  assert.deepEqual(writes, [labelWrites(1)[1]]);
+  assert.deepEqual(Object.keys(state.jobs), []);
+  assert.equal(dirs.length, 0);
+  assert.equal(runs.length, 0);
+  assert.ok(!reads.includes('issues/1/comments?per_page=100'));
+  next();
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].issue.updated_at, poll.cutoff);
+  assert.deepEqual(Object.keys(state.jobs), [implementationKey(item)]);
+});
+
+test('a newly matching open PR stops implementation before the dependency gate', () => {
+  const item = readyWithDependencies(1, '## Dependencies\n#11');
+  const target = { ...snapshot(11), state: 'closed' };
+  const prs = [];
+  const { gh, reads, writes } = fakeGitHub([item, target], prs);
+  const [job] = discover(gh, poll);
+  target.state = 'open';
+  prs.push(pull(12, 'OPEN', { branch: 'factory/issue-1' }));
+  job.status = 'queued';
+  tickJob(gh, job);
+  assert.equal(job.status, 'done');
+  assert.equal(job.task, null);
+  assert.equal(reads.filter((path) => path === 'issues/11').length, 1);
+  assert.deepEqual(writes, []);
+});
+
+test('dependency lookup failure stops discovery and dispatch without writing labels or preparing tasks', (t) => {
+  const item = readyWithDependencies(1, '## Dependencies\n#11', true);
+  const target = { ...snapshot(11), state: 'closed' };
+  const { gh, reads, writes } = fakeGitHub([item, target]);
+  const [job] = discover(gh, poll);
+  target.state = undefined;
+  assert.throws(() => discover(gh, { ...poll, apply: true }), /invalid state for dependency #11/);
+
+  const { state, runs, dirs, run } = offlinePoll(t, gh);
+  state.jobs[job.key] = { ...job, status: 'queued' };
+  state.cursor = poll.cutoff;
+  run();
+  assert.equal(state.jobs[job.key].status, 'failed');
+  assert.match(state.jobs[job.key].message, /invalid state for dependency #11/);
+  assert.deepEqual(writes, []);
+  assert.equal(dirs.length, 0);
+  assert.equal(runs.length, 0);
+  assert.ok(!reads.includes('issues/1/comments?per_page=100'));
 });
 
 test('discovery does not infer a missing PR from an incomplete lookup', () => {

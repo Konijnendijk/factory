@@ -141,13 +141,37 @@ function discoverReviewCommands(gh, route, inWindow) {
   return jobs;
 }
 
-export function discover(gh, { bot, login, cursor, since, cutoff }) {
+export const blockedLabel = 'blocked';
+
+// A cleared label is a write to the issue. The caller must not use that snapshot to dispatch.
+export function checkImplementationDependencies(gh, issue, apply) {
+  const waiting = gh.openDependencies(issue.body).length > 0;
+  const marked = labels(issue).has(blockedLabel);
+  if (apply && waiting && !marked) gh.addLabel(issue.number, blockedLabel);
+  if (apply && !waiting && marked) {
+    removeLabel(gh, issue.number, issue, blockedLabel);
+    return 'refresh';
+  }
+  return waiting ? 'waiting' : 'ready';
+}
+
+export function discover(gh, { bot, login, cursor, since, cutoff, apply = false }) {
   const issues = gh.pages('issues?state=open&per_page=100').map((issue) => ({ issue, flow: issueFlow(issue) }));
   const open = issues.some(({ flow }) => flow === 'implementation') ? gh.openPRs() : [];
   const all = issues.some(({ flow }) => flow === 'refinement') ? gh.allPRs() : [];
   const issueJobs = issues.flatMap(({ issue, flow }) => {
     if (!flow || gh.linkedPR(issue.number, flow === 'refinement' ? all : open)) return [];
-    return [{ flow, number: issue.number, key: `${flow}:${issue.number}:${issue.updated_at}`, revision: issue.updated_at }];
+    const number = issue.number;
+    if (flow === 'implementation') {
+      const gate = checkImplementationDependencies(gh, issue, apply);
+      if (gate === 'waiting') return [];
+      if (gate === 'refresh') {
+        issue = gh.issue(number);
+        if (issueFlow(issue) !== flow || labels(issue).has(blockedLabel) || gh.linkedPR(number) ||
+            checkImplementationDependencies(gh, issue, false) !== 'ready') return [];
+      }
+    }
+    return [{ flow, number, key: `${flow}:${number}:${issue.updated_at}`, revision: issue.updated_at }];
   });
   const comments = [
     ...gh.pages(`issues/comments?per_page=100&since=${encodeURIComponent(since)}`).filter((c) => /\/issues\/\d+$/.test(c.issue_url ?? '')).map((c) => ({ ...c, source: 'issue' })),
