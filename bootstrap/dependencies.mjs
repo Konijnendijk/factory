@@ -32,15 +32,25 @@ function dependencySection(body) {
   return lines.join('\n');
 }
 
+// Match inline links before scanning for standalone references. Neither the label nor the
+// optional title identifies a dependency, even if the destination resolves to no local target.
+const linkLabel = /\[(?:\\.|[^\[\]\\]|\[(?:\\.|[^\[\]\\])*\])*\]/;
+const linkDestination = /(?:<(?<angled>[^<>\n]*)>|(?<bare>(?:\\.|[^\s()\\<>]|\((?:\\.|[^\s()\\<>])*\))*))/;
+const linkTitle = /(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\))/;
+const inlineLink = new RegExp(`${linkLabel.source}\\(\\s*${linkDestination.source}(?:\\s+${linkTitle.source})?\\s*\\)`);
+// Consume standalone URLs as a whole so fragments and paths cannot become local shorthand.
+const urlToken = /(?<url>(?:[a-z][\w+.-]*:)?\/\/[^\s<>()\[\]`"']+)/;
+const shorthandToken = /(?<![\w./#-])(?:(?<qualifiedRepo>[\w.-]+\/[\w.-]+)#|#|GH-)(?<shorthand>\d+)(?![\w/-])/;
+const tokens = new RegExp(`${inlineLink.source}|${urlToken.source}|${shorthandToken.source}`, 'gi');
+const githubTarget = /^https?:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(issues|pull)\/(\d+)\/?(?:[?#].*)?$/i;
+
 export function parseDependencies(body, repo) {
   const references = new Map();
   const localRepo = repo.toLowerCase();
-  // Consume URLs as a whole so their fragments and paths cannot become local shorthand.
-  const tokens = /((?:[a-z][\w+.-]*:)?\/\/[^\s<>()\[\]`"']+)|(?<![\w./#-])(?:([\w.-]+\/[\w.-]+)#|#|GH-)(\d+)(?![\w/-])/gi;
-  const githubTarget = /^https?:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(issues|pull)\/(\d+)\/?(?:[?#].*)?$/i;
-  for (const [, url, qualifiedRepo, shorthand] of dependencySection(body).matchAll(tokens)) {
-    const target = url && githubTarget.exec(url.replace(/[.,;:!]+$/, ''));
-    if (url && !target) continue;
+  for (const { groups: { angled, bare, url, qualifiedRepo, shorthand } } of dependencySection(body).matchAll(tokens)) {
+    const destination = angled ?? bare ?? url?.replace(/[.,;:!]+$/, '');
+    const target = destination !== undefined && githubTarget.exec(destination);
+    if (destination !== undefined && !target) continue;
     const [, targetRepo = qualifiedRepo, kind, id = shorthand] = target || [];
     if (targetRepo && targetRepo.toLowerCase() !== localRepo) continue;
     const number = Number(id);

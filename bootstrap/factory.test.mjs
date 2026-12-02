@@ -76,6 +76,39 @@ test('foreign, unsupported, and malformed dependency references do not become lo
   assert.deepEqual(gh.openDependencies(null), []);
 });
 
+test('foreign inline Markdown link destinations cannot trigger local dependency lookups', () => {
+  const gh = github(dependencyRepo, () => assert.fail('Unexpected GitHub request'));
+  for (const link of [
+    '[#42](https://github.com/other/project/issues/42)',
+    '[GH-13](https://github.com/other/project/pull/13)',
+    '[example/factory.js#14](https://example.com/other(archive)/issues/14)',
+  ]) {
+    assert.deepEqual(gh.openDependencies(`## Dependencies\n- ${link}`), [], link);
+  }
+});
+
+test('inline Markdown issue links use the destination number, not the label or title', () => {
+  const body = [
+    '## Dependencies',
+    '- #11, [#42](https://github.com/example/factory.js/issues/17), GH-18',
+    '- [Required [#43]](<https://github.com/Example/Factory.js/issues/19#issuecomment-99> "See #44")',
+  ].join('\n');
+  assert.deepEqual(parseDependencies(body, dependencyRepo), [
+    { number: 11, pullOnly: false }, { number: 17, pullOnly: false },
+    { number: 18, pullOnly: false }, { number: 19, pullOnly: false },
+  ]);
+});
+
+test('an inline Markdown PR link with a shorthand label cannot match an ordinary issue', () => {
+  const body = '## Dependencies\n- [#7](https://github.com/example/factory.js/pull/7)';
+  assert.deepEqual(parseDependencies(body, dependencyRepo), [{ number: 7, pullOnly: true }]);
+  const gh = github(dependencyRepo, (args) => {
+    assert.deepEqual(args, ['api', `repos/${dependencyRepo}/issues/7`]);
+    return { state: 'open' };
+  });
+  assert.deepEqual(gh.openDependencies(body), []);
+});
+
 test('dependency lookup uses the configured repository and returns only open targets', () => {
   const targets = new Map([
     [1, { state: 'closed' }], // Closed issue.
