@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { bbJSON, command, commentFlow, flows, ghJSON, git, issueFlow, labels, marker, parseCommentCommand, runChecks } from './core.mjs';
-import { discover, getSpecs, getSubmittedReviews, github, issueBranch, removeLabel } from './github.mjs';
+import { blockedLabel, checkImplementationDependencies, discover, getSpecs, getSubmittedReviews, github, issueBranch, removeLabel } from './github.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const local = join(root, 'bootstrap', '.factory-local');
@@ -62,6 +62,7 @@ function checkedCommandMessage(gh, job, pr, cfg, login) {
 }
 
 const jobEffects = { atomicJSON, git, mkdtempSync, runChecks };
+const deferImplementation = Symbol('defer implementation until rediscovery');
 
 export function prepare(gh, cfg, login, job, { atomicJSON, git, mkdtempSync } = jobEffects) {
   const { flow, number, key } = job;
@@ -101,6 +102,7 @@ export function prepare(gh, cfg, login, job, { atomicJSON, git, mkdtempSync } = 
     const issue = gh.issue(number);
     if (issue.updated_at !== job.revision || issueFlow(issue) !== flow) return null;
     if (flow === 'refinement' ? gh.linkedPR(number, gh.allPRs()) : gh.linkedPR(number)) return null;
+    if (flow === 'implementation' && checkImplementationDependencies(gh, issue, true) !== 'ready') return deferImplementation;
     task.issue = issue;
     task.conversation = gh.comments(number);
   }
@@ -252,7 +254,7 @@ function readRunRecord(runId) {
 }
 
 export function tick(gh, cfg, login, state, {
-  save = () => atomicJSON(stateFile, state), workflow = (args) => bbJSON(args, root),
+  save = () => atomicJSON(stateFile, state), workflow = (args) => bbJSON(args, root), prepareEffects = jobEffects,
 } = {}) {
   const dispatching = jobs(state).find((job) => job.status === 'dispatching');
   if (dispatching) throw new Error(`Launch outcome is unknown for ${dispatching.key}. Check BB and use --adopt or --retry (see README).`);
@@ -281,41 +283,49 @@ export function tick(gh, cfg, login, state, {
   const cutoff = stamp(Date.now() - 30_000);
   const since = stamp(Date.parse(state.cursor) - 1000);
   if (cutoff > state.cursor) {
-    for (const job of discover(gh, { bot: cfg.bot, login, cutoff, since, cursor: state.cursor })) {
+    for (const job of discover(gh, { bot: cfg.bot, login, cutoff, since, cursor: state.cursor, apply: true })) {
       state.jobs[job.key] ??= { ...job, status: 'queued' };
     }
     state.cursor = cutoff;
     save();
   }
   if (active && !terminal.has(active.status)) return;
-  const job = jobs(state).find((j) => j.status === 'queued');
-  if (!job) return;
-  if (job.flow === 'spec-to-issues') {
-    const previous = jobs(state).find((j) => j !== job && j.flow === job.flow && j.number === job.number &&
-      (j.specConverted || j.status === 'failed' && j.result?.issues?.length));
-    if (previous) {
-      job.status = 'done';
-      job.message = `Already covered by ${previous.key}; retry that job if needed`;
+  for (const job of jobs(state).filter((j) => j.status === 'queued')) {
+    if (job.flow === 'spec-to-issues') {
+      const previous = jobs(state).find((j) => j !== job && j.flow === job.flow && j.number === job.number &&
+        (j.specConverted || j.status === 'failed' && j.result?.issues?.length));
+      if (previous) {
+        job.status = 'done';
+        job.message = `Already covered by ${previous.key}; retry that job if needed`;
+        save();
+        return;
+      }
+    }
+    let path;
+    try { path = prepare(gh, cfg, login, job, prepareEffects); }
+    catch (error) {
+      fail(gh, login, job, error);
       save();
       return;
     }
-  }
-  try {
-    job.task = prepare(gh, cfg, login, job);
-    if (!job.task) { job.status = 'done'; job.message = 'No longer eligible or no added Markdown'; save(); return; }
-  } catch (error) {
-    fail(gh, login, job, error);
+    if (path === deferImplementation) {
+      // Discovery scans all eligible issues, so it can recreate even the same key once clear.
+      delete state.jobs[job.key];
+      save();
+      continue;
+    }
+    job.task = path;
+    if (!path) { job.status = 'done'; job.message = 'No longer eligible or no added Markdown'; save(); return; }
+    job.status = 'dispatching';
     save();
+    const run = workflow(['workflows', 'run', '--file', `bootstrap/workflows/${job.flow}.js`, '--args', JSON.stringify({ task: job.task, maxSteps: cfg.maxSteps }), '--json']);
+    if (!run.runId) throw new Error('BB did not return a workflow run ID');
+    job.runId = run.runId;
+    job.status = 'running';
+    save();
+    console.log(`${job.key}: ${job.runId}`);
     return;
   }
-  job.status = 'dispatching';
-  save();
-  const run = workflow(['workflows', 'run', '--file', `bootstrap/workflows/${job.flow}.js`, '--args', JSON.stringify({ task: job.task, maxSteps: cfg.maxSteps }), '--json']);
-  if (!run.runId) throw new Error('BB did not return a workflow run ID');
-  job.runId = run.runId;
-  job.status = 'running';
-  save();
-  console.log(`${job.key}: ${run.runId}`);
 }
 
 async function main() {
@@ -349,7 +359,7 @@ async function main() {
   }
   if (!process.env.BB_THREAD_ID) throw new Error('Run --apply from a persistent BB project thread');
   const repoLabels = labels({ labels: gh.pages('labels?per_page=100') });
-  for (const label of ['factory-managed', 'pending-questions', 'ready-for-implementation']) {
+  for (const label of ['factory-managed', 'pending-questions', 'ready-for-implementation', blockedLabel]) {
     if (!repoLabels.has(label)) throw new Error(`Create the repository label ${label} before applying`);
   }
   mkdirSync(join(local, 'jobs'), { recursive: true });

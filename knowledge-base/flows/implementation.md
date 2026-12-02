@@ -2,12 +2,16 @@
 type: Workflow
 title: Implementation
 description: How Factory turns a ready issue into a pull request.
+sources:
+  - https://github.com/Konijnendijk/factory/issues/16
 generated:
-  by: codex/gpt-6
-  at: "2026-11-29T10:07:57Z"
+  by: openai-codex/gpt-6.2-sol
+  at: "2026-12-02T19:38:40Z"
 verified:
   - by: "human:konijnendijk"
     at: "2026-11-29T10:30:58Z"
+  - by: openai-codex/gpt-6.2-sol
+    at: "2026-12-02T19:39:23Z"
 ---
 
 # Implementation
@@ -22,15 +26,20 @@ Implement an issue and open a PR. Use repository-provided:
 @startuml
 start
 :Receive issue webhook;
-:Read the issue;
-if (Has **factory-managed** and\n**ready-for-implementation**?) then (yes)
-else (no)
-  stop
-endif
-if (Does an open pull request exist?) then (yes)
-  stop
-else (no)
-endif
+repeat
+  :Read the issue;
+  if (Is the issue open and labeled\n**factory-managed** and **ready-for-implementation**?) then (yes)
+  else (no)
+    stop
+  endif
+  if (Does an open pull request exist?) then (yes)
+    stop
+  else (no)
+  endif
+backward:Apply **blocked** and wait\nfor a dependency to close;
+repeat while (Does **Dependencies** list any open\nsame-repository issue or PR?) is (yes) not (no)
+:Remove **blocked** if present;
+note right: A PR closure clears that dependency,\neven without a merge.
 :Identify the issue type\nfrom its label or field;
 :Read the instructions for that type;
 :Evaluate the work and\nwrite or update the plan;
