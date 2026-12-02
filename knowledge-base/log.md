@@ -1,5 +1,9 @@
 # Knowledge base change log
 
+## 2026-12-02
+
+- Added cohesive paragraph guidance to the [writing style guide](writing-style.md).
+
 ## 2026-11-30
 
 - Added the [writing style guide](writing-style.md) for clear sentences, explicit references, and list choices.
