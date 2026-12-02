@@ -10,8 +10,8 @@ The [triggering Conversation comment on PR #17](https://github.com/Konijnendijk/
 
 1. **Complete — Add and register the writing style guide.** Commit `d7cfdf8` added [Writing style](../../knowledge-base/writing-style.md), its index and dated change-log entries, and this plan. No existing knowledge-base text was rewritten.
 2. **Complete — Verify the original change.** Reviewed the guide against the course and the owner's clarification. Checked the OKF metadata, relative links, and scoped diff. Ran configured local CI and recorded the results in `2d0519f`.
-3. **Complete — Add cohesive paragraph guidance.** Added and cited the new section in [Writing style](../../knowledge-base/writing-style.md). Updated the OKF metadata and index description and added a dated change-log bullet.
-4. **Documentation verified; CI pending.** Reviewed the guide against its sources and checked the metadata, links, and diff. Run configured local CI after committing the follow-up.
+3. **Complete — Add cohesive paragraph guidance.** Commit `55c289a` added and cited the new section in [Writing style](../../knowledge-base/writing-style.md). It updated the OKF metadata and index description and added a dated change-log bullet.
+4. **Complete — Verify the follow-up.** Reviewed the new section against the course, checked the metadata, links, and diff, and reran configured local CI at `55c289a`. No implementation or verification steps remain.
 
 ## Tests and evidence
 
@@ -23,11 +23,12 @@ The [triggering Conversation comment on PR #17](https://github.com/Konijnendijk/
 
 ### PR #17 feedback
 
-- **Checkout:** The branch was clean at `2d0519ffbd728cb1e4838c2e32f55a5859bc152d` (feedback `task.start`), with no commits since that point. The guide covers the original three topics but does not yet cover cohesive paragraphs. `git diff --check` passed for the original PR range and at the feedback baseline.
+- **Checkout:** The feedback started at `2d0519f`, when the guide covered the original three topics but not cohesive paragraphs. At final review, the checkout was clean at `55c289a`, the only commit since that baseline.
 - **Source review:** [Google Technical Writing One — Paragraphs](https://developers.google.com/tech-writing/one/paragraphs) covers opening with the central point, focusing on a single topic, balancing paragraph length, and answering what, why, and how.
 - **Feedback acceptance criterion — The existing guide teaches paragraph cohesion:** Manual review confirmed that the new section explains topic sentences, one topic per paragraph, flexible length, and what, why, and how. The guide cites the lesson and leaves the original sentence, pronoun, and list guidance intact.
 - **Documentation checks:** The index description matches the guide, the change-log bullet appears under `2026-12-02`, and relative links and anchors resolve. The new OKF verification event follows the substantive edit. The diff is limited to the planned files and passes `git diff --check`.
-- **Configured local CI baseline:** At `2d0519f`, ran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/89def517a39c54f3-0UDxTU/task.json` from the control workspace: 142 passed, 0 failed, 0 skipped. The suite does not check article wording. No new automated tests are planned for this documentation change; rerun the suite on the follow-up.
+- **Configured local CI baseline:** At `2d0519f`, ran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/89def517a39c54f3-0UDxTU/task.json` from the control workspace: 142 passed, 0 failed, 0 skipped.
+- **Configured local CI final review:** Reran the same command at `55c289a`: 142 passed, 0 failed, 0 skipped. The suite checks workflow behavior, not article wording. Manual source and documentation review verified the feedback; no new automated tests were needed.
 
 ## Knowledge-base updates
 
