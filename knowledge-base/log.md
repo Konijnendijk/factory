@@ -1,5 +1,9 @@
 # Knowledge base change log
 
+## 2026-12-03
+
+- Added [guidance on linting tracked JSON and Markdown](linting-json-and-markdown.md), including why Git selects paths while ESLint reads working-tree bytes and how to run the standalone checks.
+
 ## 2026-12-02
 
 - The [implementation diagram](flows/implementation.md#implementation) shows how Factory blocks pickup on open same-repository dependencies and rechecks eligibility when they close.
