@@ -7,8 +7,8 @@ Create a root-only uv workspace with one committed `uv.lock`. Declare support fo
 ## Progress and remaining steps
 
 - `57cf4ef` adds the root manifest, one shared lock, both version pins, and README instructions. The manifest declares `requires-python = ">=3.15"` and uv `required-version = ">=0.13"`. The [Python release directory](https://www.python.org/ftp/python/3.15.2/) and [PyPI](https://pypi.org/project/uv/0.13.12/) record the pinned releases.
-- `eb48bb9` records the implementation checks. The review compared both commits against `78625a3` (`task.start`): the diff contains only the workspace files, README, and this plan. No app manifests, Dockerfiles, or CI configuration changed.
-- The original workspace implementation was complete at `eaca7e4`. The README follow-up below is the only remaining change.
+- `eb48bb9` records the implementation checks. Compared with the original implementation base `78625a3`, the diff contains only the workspace files, README, and this plan. No app manifests, Dockerfiles, or CI configuration changed.
+- The original workspace implementation was complete at `eaca7e4`, the start of the PR feedback task. Commit `f619f9e` addresses the selected README feedback. No implementation steps remain.
 
 ## PR #38 README feedback
 
@@ -19,7 +19,7 @@ Create a root-only uv workspace with one committed `uv.lock`. Declare support fo
 
 **Documentation review:** Verified that `Develop` and `Run` are the only sections, all six links resolve, and `bootstrap/README.md#setup` contains the poller startup instructions. Checked both version ranges, exact pins, and locked setup commands against the manifest, pin files, and lock. The diff from `eaca7e4` touches only `README.md` and this plan, and `git diff --check` passed.
 
-**Local CI:** The configured `node --test bootstrap/factory.test.mjs` check passed with the README changes before commit: 170 passed, 0 failed, 0 skipped. The suite covers the bootstrap; the README commands were checked against the checkout, not rerun with uv.
+**Local CI:** Independently reran the configured check through `node bootstrap/local-ci.mjs` with the PR feedback task after `f619f9e`: 170 passed, 0 failed, 0 skipped. The suite covers the bootstrap. The README commands were checked against the checkout, not rerun with uv.
 
 ## Tests and evidence
 
