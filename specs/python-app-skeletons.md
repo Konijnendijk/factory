@@ -108,7 +108,7 @@ Install ESLint and both plugins with `npm ci` at the repository root in the lint
 
 In a separate lint container, run `hadolint --failure-threshold warning apps/bridge/Dockerfile apps/worker/Dockerfile` against those files from the same working-tree input used for the builds. Record the Hadolint release and pin its runner image by digest in the CI configuration. Keep linting separate from image builds and out of the app runtime images.
 
-Commit the Python, uv, Node, and Docker/Compose version pins with the CI configuration. Record the pinned Dagger CLI and engine versions, and commit the module configuration and generated SDK bindings. Pin build and runner base images by digest. Do not install unpinned tools on demand during verification.
+Commit the Python, uv, Node, and Docker/Compose version pins with the CI configuration. Pin the Dagger CLI and engine versions, and commit the module configuration and generated SDK bindings. Pin build and runner base images by digest. Do not install unpinned tools on demand during verification.
 
 ### Dagger and Compose execution
 
