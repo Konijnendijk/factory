@@ -2,6 +2,12 @@ version = 1
 revision = 5
 requires-python = ">=3.15"
 
+[manifest]
+members = [
+    "factory-worker",
+    "factory-workspace",
+]
+
 [[package]]
 name = "ast-serialize"
 version = "0.13.1"
@@ -99,6 +105,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/64/2b/2d1a802925ab61e73
 wheels = [
     { url = "https://files.pythonhosted.org/packages/69/17/5205be62917140bde1dc3a8327059d6fc5640f47f29473c504b4017e9a64/cucumber_tag_expressions-11.2.0-py3-none-any.whl", hash = "sha256:5760708e55981dab6a8ce5c8c6be074077aba0b9585ebd20775a0225bd472cb6", size = 9758, upload-time = "2026-11-15T13:40:03.232Z" },
 ]
+
+[[package]]
+name = "factory-worker"
+version = "0.1.0"
+source = { editable = "apps/worker" }
 
 [[package]]
 name = "factory-workspace"
