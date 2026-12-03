@@ -12,13 +12,11 @@ The [owner's clarification](https://github.com/Konijnendijk/factory/issues/27#is
 - **Step 2 complete (`757a904`):** Added `tracked_lint_paths` in `ci/check.py`. It invokes `git ls-files -z -- '*.json' '*.md'` without a shell, de-duplicates the NUL-delimited paths without rewriting them, and keeps only existing regular files without symlinked components. Git failures propagate. `ci/test_check.py` covers the selection contract.
 - **Step 3 complete (`d604d20`):** Added `lint_tracked_paths` in `ci/check.py`. It accepts the selected paths without running Git, skips an empty list, rejects missing or non-regular paths with their literal path in the diagnostic, and invokes the locally installed ESLint once via Node from the repository root with `--max-warnings=0` and `--` before the exact file arguments. Subprocess failures propagate. Unit tests cover the argument vector and working directory, empty input, missing and directory inputs, and failure propagation. The implementer ran `npm ci` successfully; npm reported three low-severity audit findings. Dagger, Factory integration, and configured checks were not changed.
 
-## Step 4 verification
+## Step 4 complete (`92471b5`)
 
-- Added `ci/test_lint_integration.py`, which creates a temporary Git repository, installs the locked ESLint tools, and exercises the production selector and lint helper together. The tests cover valid dot-directory JSON and GFM with YAML front matter, three separate unstaged violations without file rewrites, and a bracketed untracked invalid file that fails only after staging. Added and indexed `knowledge-base/linting-json-and-markdown.md`, explaining index-based path selection and working-tree bytes. Standalone selector, invocation, and integration tests passed (11 passed, one skipped because Windows symlink creation is unavailable). Configured local CI passed before commit (170 passed, zero failed or skipped). The commit and post-commit CI run remain.
+Added `ci/test_lint_integration.py`, which creates a temporary Git repository, installs the locked ESLint tools, and exercises the production selector and lint helper together. The tests cover valid dot-directory JSON and GFM with YAML front matter, three separate unstaged violations without file rewrites, and a bracketed untracked invalid file that fails only after staging. Added and indexed `knowledge-base/linting-json-and-markdown.md`, explaining index-based path selection and working-tree bytes. Standalone selector, invocation, and integration tests passed (11 passed, one skipped because Windows symlink creation is unavailable). Configured local CI passed both before and after the implementation commit (170 passed, zero failed or skipped).
 
-## Remaining step
-
-4. **Complete verification and commit.** Run configured local CI before committing, commit the tests, knowledge-base updates, and plan update on the current branch, then rerun configured local CI after the commit.
+## Tests and evidence
 
 ## Tests and evidence
 
