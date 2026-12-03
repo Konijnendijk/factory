@@ -127,6 +127,7 @@ class LintTrackedPathsTests(unittest.TestCase):
                 "eslint.config.mjs",
                 "--ignore-pattern",
                 "!**/node_modules/",
+                "--no-inline-config",
                 "--max-warnings=0",
                 "--",
                 *paths,

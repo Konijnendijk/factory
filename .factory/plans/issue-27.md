@@ -25,6 +25,22 @@ The standalone invocation now explicitly loads the root `eslint.config.mjs` and 
 - **Standalone tests:** `C:/Users/Geert/AppData/Local/Python/bin/python.exe -B -m unittest -v ci.test_check ci.test_lint_integration` passed: 13 passed, one skipped because Windows symlink creation is unavailable. The integration checkout's `npm ci` succeeded and reported three low-severity audit findings; none failed.
 - **Configured local CI after implementation commit `1624b50`:** Ran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/d5feceb0688a7008-Sh2ed8/task.json` from the control workspace. All 170 tests passed; none failed or skipped.
 
+## Step 6 complete: Enforce the Markdown rule in the standalone check
+
+Progress: reviewed the current plan and clean product diff. Added `--no-inline-config` to the ESLint invocation and its unit assertion. The disposable-checkout suite now exercises a staged Markdown file whose unstaged bytes include front matter, an empty link, and an ESLint suppression comment; it asserts the rule diagnostic and unchanged bytes. Its npm installer selects the Windows launcher on Windows and invokes `npm ci` directly on POSIX. Updated the lint guide to explain the suppression policy. The plan update already present in the checkout is preserved.
+
+### Step 6 verification
+
+- **Standalone suite:** `C:/Users/Geert/AppData/Local/Python/bin/python.exe -B -m unittest -v ci.test_check ci.test_lint_integration` passed: 14 passed, one skipped because Windows symlink creation is unavailable. The disposable checkout's `npm ci` succeeded and reported three low-severity audit findings. The Windows launcher branch ran; the POSIX branch is selected by `os.name != "nt"` and was not exercised on this Windows host.
+- **Configured local CI:** Run after committing, as required.
+
+### Review evidence at `c6a4152`
+
+- The checkout was clean, and `git diff --check 78625a3..HEAD` passed. The history since `78625a3` covers the root configuration and lock, path selection, standalone invocation, documentation, and regression tests. No Dagger or Factory integration changed.
+- The standalone suite passed: 13 passed and one skipped (`WinError 1314`, symlink creation unavailable). The clean install reported three low-severity npm audit findings. The configured local CI passed independently (170 passed, zero failed or skipped); it runs the bootstrap suite, not the standalone lint tests.
+- In a disposable checkout, the production selector returned the one staged Markdown path, `.factory/guide.md`. Its unstaged working-tree bytes contained YAML front matter, an empty link, and an inline rule suppression. The production helper exited 0. A direct run with the same installed ESLint, root config and path plus `--no-inline-config` exited 1, reported `markdown/no-empty-links` on the selected file, and left its bytes unchanged.
+- The POSIX setup issue is from inspection of `ci/test_lint_integration.py`; the standalone suite was rerun on Windows only.
+
 ## Tests and evidence
 
 | Level | Cases and assertions |

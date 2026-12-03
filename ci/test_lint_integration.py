@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -36,7 +37,10 @@ class InstalledEslintCheckoutTests(unittest.TestCase):
         subprocess.run(
             ["git", "config", "user.name", "Test"], cwd=cls.root, check=True
         )
-        subprocess.run(["cmd.exe", "/c", "npm", "ci"], cwd=cls.root, check=True)
+        npm_ci = ["cmd.exe", "/c", "npm", "ci"]
+        if os.name != "nt":
+            npm_ci = ["npm", "ci"]
+        subprocess.run(npm_ci, cwd=cls.root, check=True)
 
     def setUp(self) -> None:
         self.git("reset", "--quiet")
@@ -98,7 +102,11 @@ class InstalledEslintCheckoutTests(unittest.TestCase):
         cases = (
             (json_name, '{"broken":\n', "Parsing error"),
             (json_name, '{"key": 1, "key": 2}\n', "duplicate"),
-            (markdown_name, "---\ntitle: Guide\n---\n\n[empty]()\n", "empty"),
+            (
+                markdown_name,
+                "---\ntitle: Guide\n---\n\n<!-- eslint-disable markdown/no-empty-links -->\n\n[empty]()\n",
+                "markdown/no-empty-links",
+            ),
         )
         for name, invalid_content, expected_message in cases:
             with self.subTest(path=name, diagnostic=expected_message):
