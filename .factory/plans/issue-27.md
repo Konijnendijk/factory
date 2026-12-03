@@ -17,9 +17,13 @@ For the [selected PR #39 review](https://github.com/Konijnendijk/factory/pull/39
 - Moved the lint instructions under `## Develop` in the root README, after Python setup. The section gives the locked ESLint tools' Node.js requirement, the root-level commands, the working-tree scope and exclusions, and the optional fixture command. It points to #31 for Dagger integration.
 - Removed the standalone knowledge-base guide, its index and change log entries, and the resulting empty date heading. No new knowledge-base entry was needed. The ESLint config, fixture tests, scripts, lockfile, and Factory configuration were unchanged.
 
+## Remaining work
+
+None for the selected review. Commit `d2958d1` implements the documentation move. Dagger integration and source filtering remain in #31.
+
 ## Verification evidence
 
 - Checked the README commands against `package.json`, the Node.js versions against `package-lock.json`, and the documented scope against `eslint.config.mjs`. No tracked references to the deleted guide remained. `git diff --check` passed.
-- On Node.js 25.4.0 with npm 11.7.0, `npm ci` and `npm run lint:docs` passed. The install reported three low-severity advisories; dependencies were not changed in this documentation step.
-- `npm run test:lint` passed all seven fixture cases, covering dot directories, front matter, GFM links, malformed JSON, duplicate keys, untracked files, and exclusions. Invalid files were left unchanged.
-- The configured `bootstrap/local-ci.mjs` launcher passed all 170 bootstrap tests on the updated checkout before commit. Rerun configured local CI after committing. The bootstrap suite does not check ESLint behavior.
+- During implementation, `npm ci` passed on Node.js 25.4.0 with npm 11.7.0. The install reported three low-severity advisories; dependencies were not changed in this documentation step.
+- After `d2958d1`, `npm run lint:docs` passed on the checkout. `npm run test:lint` passed all seven fixture cases, covering dot directories, front matter, GFM links, malformed JSON, duplicate keys, new files, and exclusions. Invalid files were left unchanged.
+- After `d2958d1`, the configured local CI launcher passed all 170 bootstrap tests. The bootstrap suite does not check ESLint behavior.
