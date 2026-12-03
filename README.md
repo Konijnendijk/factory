@@ -14,16 +14,19 @@ From the repository root, install the development tools from `uv.lock`:
 uv sync --locked --all-packages
 ```
 
+To build the worker image, run this command from the repository root with a Linux container engine:
+
+```sh
+docker build -f apps/worker/Dockerfile -t factory-worker:local .
+```
+
 ## Run
 
 Follow the [BB workflow bootstrap setup and run instructions](bootstrap/README.md#setup).
 
-### Worker skeleton
-
-Run these commands from the repository root with a Linux container engine. The worker stays in the foreground without Temporal or credentials.
+After [building the worker image](#develop), start the container and inspect its status. The worker stays in the foreground inside the container without Temporal or credentials.
 
 ```sh
-docker build -f apps/worker/Dockerfile -t factory-worker:local .
 docker run --detach --name factory-worker --network none --restart=no factory-worker:local
 docker inspect --format '{{.State.Running}} {{.RestartCount}}' factory-worker
 ```

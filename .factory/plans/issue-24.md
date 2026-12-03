@@ -8,7 +8,17 @@ Build a worker image that runs a foreground Python process without Temporal or c
 
 - Registered `apps/worker` in the workspace and regenerated the shared lock with uv 0.13.12. The worker has no runtime dependencies. Its typed Python module waits in the foreground without network or Temporal access and exits cleanly on termination.
 - Added a repository-root Docker build with digest-pinned Python 3.15.2 and uv 0.13.12. The builder validates the full workspace lock, installs only the selected app without default dependency groups, and copies only that environment into the non-root runtime. The Dockerfile-specific context excludes local caches and other app source while retaining workspace manifests for lock validation.
-- Documented building, observing, and stopping the worker under **Run** in the root README.
+- Documented building the worker image under **Develop** and running, inspecting, stopping, and removing the container under **Run** in the root README.
+
+## PR #41 review follow-up
+
+[Selected feedback](https://github.com/Konijnendijk/factory/pull/41#discussion_r4791182763): Fold the worker instructions into the existing README **Develop** and **Run** sections. This is a documentation-only change.
+
+- [x] Moved the repository-root image build and Linux container engine prerequisite to **Develop**. Put the worker's start, inspection, stop, and removal commands directly under **Run**, without a separate **Worker skeleton** heading. Kept the bootstrap setup link and the expected `true 0` output.
+- [x] Reviewed the README diff against the feedback and the worker Dockerfile. Verified that all five Docker commands are unchanged and in build-to-cleanup order, with the same image tag and container name.
+- [x] Passed `git diff --check` and all 170 configured bootstrap tests before committing. Rerun configured local CI on the committed follow-up.
+
+The worker implementation is unchanged. The earlier build and runtime evidence below still applies; this follow-up did not rerun Docker.
 
 ## Tests and evidence
 
