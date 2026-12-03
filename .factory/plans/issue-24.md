@@ -16,9 +16,9 @@ Build a worker image that runs a foreground Python process without Temporal or c
 
 - [x] Moved the repository-root image build and Linux container engine prerequisite to **Develop**. Put the worker's start, inspection, stop, and removal commands directly under **Run**, without a separate **Worker skeleton** heading. Kept the bootstrap setup link and the expected `true 0` output.
 - [x] Reviewed the README diff against the feedback and the worker Dockerfile. Verified that all five Docker commands are unchanged and in build-to-cleanup order, with the same image tag and container name.
-- [x] Passed `git diff --check` and all 170 configured bootstrap tests before committing. Rerun configured local CI on the committed follow-up.
+- [x] Verified the committed follow-up (`c3acf4f`). The diff from the reviewed head changes only the README and this plan and passes `git diff --check`. Configured local CI passed all 170 bootstrap tests with no failures.
 
-The worker implementation is unchanged. The earlier build and runtime evidence below still applies; this follow-up did not rerun Docker.
+No work remains for the selected feedback. The worker implementation is unchanged, so Docker was not rerun; the earlier build and runtime evidence is below. Before merging PR #41, resolve the separate conflicts with `origin/main` (`bf6d558`) in `README.md` and `uv.lock`. This follow-up does not integrate the base branch.
 
 ## Tests and evidence
 
