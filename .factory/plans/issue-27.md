@@ -23,6 +23,7 @@ The standalone invocation now explicitly loads the root `eslint.config.mjs` and 
 ## Step 5 verification
 
 - **Standalone tests:** `C:/Users/Geert/AppData/Local/Python/bin/python.exe -B -m unittest -v ci.test_check ci.test_lint_integration` passed: 13 passed, one skipped because Windows symlink creation is unavailable. The integration checkout's `npm ci` succeeded and reported three low-severity audit findings; none failed.
+- **Configured local CI after implementation commit `1624b50`:** Ran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/d5feceb0688a7008-Sh2ed8/task.json` from the control workspace. All 170 tests passed; none failed or skipped.
 
 ## Tests and evidence
 
