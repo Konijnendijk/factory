@@ -13,6 +13,14 @@ Remove the unused root `ci` dependency group and its README setup instructions. 
 - [x] Ran configured local CI: 170 passed, 0 failed, 0 skipped. `git diff --check` passed.
 - [x] Committed the scoped changes. Post-commit configured local CI passed: 170 passed, 0 failed, 0 skipped. The post-commit lock check and locked sync also passed.
 
+## Final review
+
+- Reviewed the committed diff from `d82ccd1`. Only the root manifest, lock, README, and this plan changed. The Dagger module and Factory's configured check were not changed.
+- Checked the retained fresh-sync environment with Python 3.15.2. All six development tools are installed, and `dagger-io` is absent from both the environment and the lock. The manifest and lock list only `dev`.
+- Reran configured local CI from the control workspace: 170 passed, 0 failed, 0 skipped. The branch diff passed `git diff --check`.
+
+No implementation or verification steps remain.
+
 ## Progress
 
 - Reviewed the clean baseline and plan before editing. Initial status showed `main`; the resulting commit is on the task branch `factory/issue-43`, at the task's recorded start commit as its parent. No existing commits were rewritten.
