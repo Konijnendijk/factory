@@ -15,7 +15,20 @@ Write a standalone spec for a GitHub webhook bridge that routes issue and linked
 - [x] Draft [the GitHub webhook bridge spec](../../specs/github-webhook-bridge.md) from the [spec template](../templates/spec.md) and follow the [writing style guide](../../knowledge-base/writing-style.md). Build on the existing Python bridge and worker skeleton design. Define the webhook event inventory and routing rules, issue workflow ID, signal payload, delivery and failure behavior, minimal Temporal configuration shared by the bridge and worker, and how the logging workflow verifies signal receipt without exposing secrets. Leave later workflow behavior and replacement of the bootstrap poller out of scope. The draft maps R1–R5 to AC1–AC6 and to future unit, integration, and end-to-end checks.
 - [x] Review the draft against the issue, both owner clarifications, the spec template, and the Python skeletons spec. Confirm the requirements map to acceptance criteria and planned tests. Check links and whitespace and rerun configured local CI.
 
-No spec work remains. The bridge, worker, and their planned tests are future implementation work.
+The bridge, worker, and their planned tests are future implementation work.
+
+## PR #37 feedback: Architecture diagrams
+
+**Goal:** Address the [triggering Conversation comment](https://github.com/Konijnendijk/factory/pull/37#issuecomment-7391840879) by making the bridge architecture and routing easier to understand without changing the design or scope.
+
+- [x] Added fenced `plantuml` component and sequence diagrams under **High Level Design** in [the spec](../../specs/github-webhook-bridge.md), following the [spec template](../templates/spec.md). The component view shows GitHub, the Python bridge, the Temporal server and task queue, and the worker's metadata-only logging workflow. The sequence view shows authenticated intake, direct issue routing, fresh PR closing-issue lookup, and the shared issue-scoped Signal-With-Start path.
+- [x] Rendered both diagrams to PNG with PlantUML 1.2025.4 and visually checked labels, arrows, and branches against R1–R5 and the design prose. The first same-repository match routes to the workflow; confirmed absence returns `204` and lookup failure returns `503`, neither sending a signal. A routed delivery returns `202` only after Temporal accepts the signal, without waiting for the worker.
+- [x] Checked 19 local Markdown links and anchors. `git diff --check` passed, and configured local CI on the revised spec passed before commit: 170 passed, 0 failed, 0 skipped. The bootstrap tests do not exercise the proposed bridge. No product code, CI configuration, or knowledge-base changes were needed.
+
+### Feedback baseline evidence
+
+- The checkout started clean at `68378a2` (`task.start` for this feedback run), with no commits after that point. The original spec commit `da412fb` and its review are already on the branch. At baseline, High Level Design had prose and tables but no architecture diagram.
+- The configured local CI command for this feedback run passed at `68378a2`: 170 bootstrap tests passed, 0 failed, 0 skipped. The baseline branch diff passes `git diff --check`. The bootstrap tests do not render diagrams or exercise the planned bridge.
 
 ## Baseline evidence
 

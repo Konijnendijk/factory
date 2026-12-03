@@ -43,6 +43,78 @@ Provide a repeatable local setup for a Temporal server, the bridge client, and a
 
 ## High Level Design
 
+### Components
+
+The Python bridge resolves an issue and sends its signal to Temporal. The worker polls Temporal and runs the logging workflow independently of the webhook request.
+
+```plantuml
+@startuml
+skinparam nodesep 75
+
+component "GitHub\nApp webhooks and GraphQL API" as GitHub
+component "Python bridge\nWebhook intake and issue routing" as Bridge
+package "Temporal server\nLocal namespace: default" {
+  component "Workflow service" as Temporal
+  queue "factory-github-webhooks" as Tasks
+}
+component "Python worker\nGitHubIssueWebhookWorkflow\nLogs signal metadata only" as Worker
+
+GitHub -down-> Bridge : Signed HTTPS POST
+Bridge -up-> GitHub : Look up current closing issues\n(PR events only)
+Bridge -right-> Temporal : Issue-scoped\nSignal-With-Start
+Temporal -down-> Tasks : Schedules\nworkflow tasks
+Worker -up-> Tasks : Polls for workflow tasks
+@enduml
+```
+
+### Delivery sequence
+
+Direct issue deliveries and PR deliveries linked to the same issue use the same workflow ID and `github_webhook` signal. The bridge waits for Temporal to accept the signal, not for the worker to log it.
+
+```plantuml
+@startuml
+hide footbox
+
+participant "GitHub\nwebhooks" as Webhooks
+participant "Python bridge" as Bridge
+participant "GitHub\nGraphQL API" as GraphQL
+participant "Temporal\nserver" as Temporal
+
+Webhooks -> Bridge : Signed webhook POST
+Bridge -> Bridge : Verify signature on raw body before parsing;\nvalidate scope and routing fields for issue and PR events
+alt Rejected input or intentional no-op
+  Bridge --> Webhooks : 400 / 401 / 403 / 413 for rejected input\nor 204 for a valid ping or unrelated event
+else Valid issue or PR event
+  alt Direct issue event (including issue comments)
+    Bridge -> Bridge : Use event repository and issue number
+  else PR event (including PR Conversation comments)
+    loop Fetch current links until first local match, valid exhaustion, or failure
+      Bridge -> GraphQL : Read closingIssuesReferences page\nfor PR number in base repository
+      GraphQL --> Bridge : Page or error
+      Bridge -> Bridge : If valid, scan in GitHub's returned order; skip foreign issues
+    end
+    Bridge -> Bridge : If matched, use base repository and matched issue number
+  end
+
+  alt Confirmed unlinked PR (valid lookup exhausted with no local match)
+    Bridge --> Webhooks : 204 No Content (no signal)
+  else PR lookup fails or times out
+    Bridge --> Webhooks : 503 Service Unavailable (no signal)
+  else Encoded signal exceeds size limit
+    Bridge --> Webhooks : 413 Payload Too Large (no signal)
+  else Routable delivery within size limit
+    Bridge -> Temporal : Signal-With-Start with github_webhook envelope\nfor the issue workflow ID, e.g. github-issue/octo/widgets/42
+    alt Temporal accepts
+      Temporal --> Bridge : Accepted (starts or reuses execution)
+      Bridge --> Webhooks : 202 Accepted (does not wait for worker)
+    else Signal-With-Start fails or times out
+      Bridge --> Webhooks : 503 Service Unavailable
+    end
+  end
+end
+@enduml
+```
+
 ### Webhook intake and event inventory
 
 The Python bridge accepts JSON `POST` requests at a documented HTTPS webhook endpoint. Configure a GitHub App with read-only **Issues** and **Pull requests** repository permissions, subscribe to the event families below, and install it only on intended repositories. Validate `X-Hub-Signature-256` against the raw request bytes before parsing the JSON. Use `X-GitHub-Event` to select the event family and `X-GitHub-Delivery` to correlate the delivery. A valid setup `ping` needs no installation or repository route. For supported issue and PR events, check the signed `installation.id` and `repository` against configured installations and repositories before routing. Use credentials from the configured installation and query the configured GitHub API, not URLs supplied by a webhook.
