@@ -14,7 +14,6 @@ dev = [
     "pytest",
     "ruff",
 ]
-ci = ["dagger-io"]
 
 [tool.uv]
 package = false
@@ -22,3 +21,31 @@ required-version = ">=0.13"
 
 [tool.uv.workspace]
 members = []
+
+[tool.ruff]
+fix = false
+
+[tool.ruff.lint]
+extend-select = ["ANN204", "C901", "I", "N", "PLR0912", "PLR0913", "TID252"]
+
+[tool.ruff.lint.flake8-annotations]
+mypy-init-return = false
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 5
+max-branches = 12
+
+[tool.mypy]
+disallow_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["behave", "behave.*"]
+# The locked Behave package is untyped. Exempt only imports from Behave;
+# mypy still checks the annotations and bodies of our steps and hooks.
+ignore_missing_imports = true

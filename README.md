@@ -14,8 +14,6 @@ From the repository root, install the development tools from `uv.lock`:
 uv sync --locked --all-packages
 ```
 
-For optional host-only Dagger SDK setup in a clean environment, use `uv sync --locked --only-group ci`.
-
 ## Run
 
 Follow the [BB workflow bootstrap setup and run instructions](bootstrap/README.md#setup).
