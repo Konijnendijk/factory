@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ci.check import tracked_lint_paths
+from ci.check import lint_tracked_paths, tracked_lint_paths
 
 
 class TrackedLintPathsTests(unittest.TestCase):
@@ -101,6 +101,60 @@ class TrackedLintPathsTests(unittest.TestCase):
             self.assertEqual(tracked_lint_paths(self.root), ["literal name.json"])
         self.assertEqual(run.call_args.args[0], ["git", "ls-files", "-z", "--", "*.json", "*.md"])
         self.assertNotIn("shell", run.call_args.kwargs)
+
+
+class LintTrackedPathsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary_directory.cleanup)
+        self.root = Path(self.temporary_directory.name)
+
+    def test_runs_installed_eslint_once_with_literal_paths_from_root(self) -> None:
+        paths = [".hidden/file [1].json", "-markdown.md"]
+        for path in paths:
+            destination = self.root / path
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text("{}\n", encoding="utf-8")
+
+        with patch("ci.check.subprocess.run") as run:
+            lint_tracked_paths(self.root, paths)
+
+        run.assert_called_once_with(
+            [
+                "node",
+                "node_modules/eslint/bin/eslint.js",
+                "--max-warnings=0",
+                "--",
+                *paths,
+            ],
+            cwd=self.root.resolve(),
+            check=True,
+        )
+
+    def test_empty_input_skips_eslint(self) -> None:
+        with patch("ci.check.subprocess.run") as run:
+            lint_tracked_paths(self.root, [])
+        run.assert_not_called()
+
+    def test_rejects_missing_and_non_regular_paths_before_eslint(self) -> None:
+        missing = "missing[glob].json"
+        directory = self.root / "directory.md"
+        directory.mkdir()
+        for path in (missing, "directory.md"):
+            with self.subTest(path=path), patch("ci.check.subprocess.run") as run:
+                with self.assertRaises(ValueError) as raised:
+                    lint_tracked_paths(self.root, [path])
+                self.assertIn(path, str(raised.exception))
+                run.assert_not_called()
+
+    def test_eslint_failure_propagates(self) -> None:
+        path = self.root / "valid.json"
+        path.write_text("{}\n", encoding="utf-8")
+        failure = subprocess.CalledProcessError(1, ["node", "eslint.js"])
+        with patch("ci.check.subprocess.run", side_effect=failure):
+            with self.assertRaises(subprocess.CalledProcessError) as raised:
+                lint_tracked_paths(self.root, ["valid.json"])
+        self.assertIs(raised.exception, failure)
 
 
 if __name__ == "__main__":

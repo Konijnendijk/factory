@@ -52,3 +52,28 @@ def tracked_lint_paths(repository_root: str | os.PathLike[str]) -> list[str]:
             selected.append(path)
             seen.add(path)
     return selected
+
+
+def lint_tracked_paths(
+    repository_root: str | os.PathLike[str], paths: list[str]
+) -> None:
+    """Run the installed ESLint on validated working-tree paths exactly once."""
+    if not paths:
+        return
+
+    root = Path(repository_root).resolve()
+    for path in paths:
+        if not _is_regular_file_without_symlinks(root, path):
+            raise ValueError(f"ESLint input is not a regular file: {path}")
+
+    subprocess.run(
+        [
+            "node",
+            "node_modules/eslint/bin/eslint.js",
+            "--max-warnings=0",
+            "--",
+            *paths,
+        ],
+        cwd=root,
+        check=True,
+    )
