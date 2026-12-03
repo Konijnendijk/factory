@@ -1,6 +1,10 @@
 {
   "name": "factory",
   "private": true,
+  "scripts": {
+    "lint:docs": "eslint --config eslint.config.mjs --no-inline-config --max-warnings=0 \"**/*.json\" \"**/*.md\"",
+    "test:lint": "node --test ci/eslint.test.mjs"
+  },
   "devDependencies": {
     "@eslint/json": "^2.1.1",
     "@eslint/markdown": "^9.0.0",

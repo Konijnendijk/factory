@@ -2,7 +2,7 @@
 
 ## 2026-12-03
 
-- Added [guidance on linting tracked JSON and Markdown](linting-json-and-markdown.md), including why Git selects paths while ESLint reads working-tree bytes and how to run the standalone checks.
+- Added [guidance on linting JSON and Markdown](linting-json-and-markdown.md), including how to run the standalone check and which working-tree files it reads.
 
 ## 2026-12-02
 

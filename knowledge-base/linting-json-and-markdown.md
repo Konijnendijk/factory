@@ -1,7 +1,7 @@
 ---
 type: Guide
-title: Linting tracked JSON and Markdown
-description: How the host selects tracked lint paths and ESLint reads their current working-tree contents.
+title: Linting JSON and Markdown
+description: How ESLint checks JSON and Markdown in the filtered working tree.
 generated:
   by: openai-codex/gpt-6-luna
   at: "2026-12-03T08:01:15Z"
@@ -10,19 +10,17 @@ verified:
     at: "2026-12-03T08:01:15Z"
 ---
 
-# Linting tracked JSON and Markdown
+# Linting JSON and Markdown
 
-The host uses `git ls-files` to choose which JSON and Markdown paths to lint. ESLint then reads each selected path from the working tree. This split keeps untracked files out of the check while still catching unstaged edits to tracked files. Reading a Git snapshot instead would miss those working-tree edits, and asking ESLint to scan directories could include untracked files.
+ESLint reads JSON and Markdown from the filtered working tree, including dot directories, unstaged edits, and non-ignored untracked files. You do not need to stage a file. The check does not use Git to select paths.
 
-The host passes literal paths to ESLint. It does not pass file contents or Git metadata. The selector skips missing paths and directories. It also skips paths that are symlinks or pass through symlinks or Windows directory junctions. The lint helper runs the installed ESLint once from the repository root with no autofix and disables inline ESLint configuration, so comments in a file cannot suppress required rules. An empty path list skips ESLint.
-
-## Run the standalone checks
-
-From the repository root, install the locked dependencies and run the selector, invocation, and temporary-checkout tests:
+From the repository root, install the locked tools and run the check:
 
 ```sh
 npm ci
-python -B -m unittest -v ci.test_check ci.test_lint_integration
+npm run lint:docs
 ```
 
-The temporary-checkout tests install the same locked ESLint tools in a disposable Git repository. They verify valid dot-directory JSON and Markdown with YAML front matter, unstaged JSON and Markdown errors (including an empty Markdown link with a suppression comment) without file rewrites, and the difference between an untracked invalid file and that same staged file. These checks exercise the host helpers and ESLint directly; they do not require or run the Dagger runner.
+The script passes two quoted globs to one ESLint invocation. The recommended plugin presets check JSON and GitHub Flavored Markdown, with YAML front matter enabled. The check treats warnings as failures, disables inline rule overrides, and does not rewrite files.
+
+The standalone configuration reads the root `.gitignore` and also excludes Factory state and installed dependencies. Dagger provides the filtered checkout for the integrated check, including any additional source exclusions. Run `npm run test:lint` to verify the standalone behavior with disposable fixtures; neither check requires Dagger.
