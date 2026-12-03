@@ -1,9 +1,5 @@
 # Knowledge base change log
 
-## 2026-12-03
-
-- Added [guidance on linting JSON and Markdown](linting-json-and-markdown.md), including how to run the standalone check and which working-tree files it reads.
-
 ## 2026-12-02
 
 - The [implementation diagram](flows/implementation.md#implementation) shows how Factory blocks pickup on open same-repository dependencies and rechecks eligibility when they close.
