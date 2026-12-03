@@ -11,11 +11,11 @@ Remove the unused root `ci` dependency group and its README setup instructions. 
 - [x] Ran `uv lock --check` successfully.
 - [x] Ran `uv sync --locked --all-packages` with Python 3.15.2 in a fresh checkout-local environment. All six development tools (Behave, Hypothesis, Import Linter, mypy, pytest, and Ruff) are installed; `dagger-io` is absent from the environment and root lock.
 - [x] Ran configured local CI: 170 passed, 0 failed, 0 skipped. `git diff --check` passed.
-- [ ] Commit the scoped changes and rerun configured local CI after committing.
+- [x] Committed the scoped changes. Post-commit configured local CI passed: 170 passed, 0 failed, 0 skipped. The post-commit lock check and locked sync also passed.
 
 ## Progress
 
-- Reviewed the clean baseline and plan before editing. The checkout remains on `main` at the recorded task start commit; task metadata names `factory/issue-43`, but that branch is not checked out. Committing on the checkout's current branch as requested; no existing commits are being rewritten.
+- Reviewed the clean baseline and plan before editing. Initial status showed `main`; the resulting commit is on the task branch `factory/issue-43`, at the task's recorded start commit as its parent. No existing commits were rewritten.
 - The planner noted uv was not on PATH. The pinned uv 0.13.12 executable and Python 3.15.2 were available locally and used for the successful lock and fresh-environment checks.
 
 ## Tests
