@@ -8,8 +8,8 @@ import subprocess
 from pathlib import Path
 
 
-def _is_regular_file_without_symlinks(root: Path, relative_path: str) -> bool:
-    """Check whether a path is a regular file without symlink components."""
+def _is_regular_lint_file(root: Path, relative_path: str) -> bool:
+    """Check for a regular file without traversing symlinks or junctions."""
     path = Path(relative_path)
     if path.is_absolute() or ".." in path.parts:
         return False
@@ -18,12 +18,15 @@ def _is_regular_file_without_symlinks(root: Path, relative_path: str) -> bool:
     try:
         for index, part in enumerate(path.parts):
             current /= part
-            mode = os.lstat(current).st_mode
-            if stat.S_ISLNK(mode):
+            info = os.lstat(current)
+            if stat.S_ISLNK(info.st_mode):
                 return False
-            if index < len(path.parts) - 1 and not stat.S_ISDIR(mode):
+            # Windows reports a junction as a directory, not as a symlink.
+            if os.name == "nt" and info.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT:
                 return False
-        return bool(path.parts) and stat.S_ISREG(mode)
+            if index < len(path.parts) - 1 and not stat.S_ISDIR(info.st_mode):
+                return False
+        return bool(path.parts) and stat.S_ISREG(info.st_mode)
     except OSError:
         return False
 
@@ -48,7 +51,7 @@ def tracked_lint_paths(repository_root: str | os.PathLike[str]) -> list[str]:
         if not path_bytes:
             continue
         path = os.fsdecode(path_bytes)
-        if path not in seen and _is_regular_file_without_symlinks(root, path):
+        if path not in seen and _is_regular_lint_file(root, path):
             selected.append(path)
             seen.add(path)
     return selected
@@ -63,7 +66,7 @@ def lint_tracked_paths(
 
     root = Path(repository_root).resolve()
     for path in paths:
-        if not _is_regular_file_without_symlinks(root, path):
+        if not _is_regular_lint_file(root, path):
             raise ValueError(f"ESLint input is not a regular file: {path}")
 
     subprocess.run(

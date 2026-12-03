@@ -155,6 +155,34 @@ class InstalledEslintCheckoutTests(unittest.TestCase):
         self.assertIn("Parsing error", output)
         self.assertEqual((self.root / selected_name).read_bytes(), invalid)
 
+    @unittest.skipUnless(os.name == "nt", "directory junctions require Windows")
+    def test_junction_parent_does_not_expose_untracked_lint_input(self) -> None:
+        from _winapi import CreateJunction
+
+        redirected = "junction-parent/data.json"
+        safe = "regular.json"
+        self.write(redirected, '{"valid": true}\n')
+        self.write(safe, '{"valid": true}\n')
+        self.git("add", redirected, safe)
+
+        parent = self.root / "junction-parent"
+        shutil.rmtree(parent)
+        target = self.root / "untracked-target"
+        invalid = self.write("untracked-target/data.json", '{"broken":\n')
+        CreateJunction(str(target), str(parent))
+        self.addCleanup(parent.rmdir)
+        self.assertTrue(parent.is_junction())
+
+        selected = tracked_lint_paths(self.root)
+        self.assertEqual(selected, [safe])
+        result = self.run_lint_capturing_output(selected)
+        self.assertEqual(result.returncode, 0, f"{result.stdout}\n{result.stderr}")
+        with patch("ci.check.subprocess.run") as run:
+            with self.assertRaisesRegex(ValueError, redirected):
+                lint_tracked_paths(self.root, [redirected])
+            run.assert_not_called()
+        self.assertEqual((target / "data.json").read_bytes(), invalid)
+
     def test_bracketed_untracked_invalid_file_is_linted_only_after_staging(self) -> None:
         tracked_name = ".factory/[tracked].json"
         lookalike_name = ".factory/[untracked].json"

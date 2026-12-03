@@ -31,8 +31,8 @@ Progress: reviewed the current plan and clean product diff. Added `--no-inline-c
 
 ### Step 6 verification
 
-- **Standalone suite:** `C:/Users/Geert/AppData/Local/Python/bin/python.exe -B -m unittest -v ci.test_check ci.test_lint_integration` passed: 14 passed, one skipped because Windows symlink creation is unavailable. The disposable checkout's `npm ci` succeeded and reported three low-severity audit findings. The Windows launcher branch ran; the POSIX branch is selected by `os.name != "nt"` and was not exercised on this Windows host.
-- **Configured local CI:** Run after committing, as required.
+- **Standalone suite:** Independently reran `C:/Users/Geert/AppData/Local/Python/bin/python.exe -B -m unittest -v ci.test_check ci.test_lint_integration` at `c1d9b61`. Of 14 tests, 13 passed and one skipped because Windows symlink creation is unavailable (`WinError 1314`). The disposable checkout's `npm ci` succeeded and reported three low-severity audit findings. The Windows launcher ran; the POSIX launcher was not exercised.
+- **Configured local CI:** Independently ran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/d5feceb0688a7008-Sh2ed8/task.json` from the control workspace after `c1d9b61`. The bootstrap suite passed: 170 passed, zero failed or skipped. The configured command does not run the standalone lint suite.
 
 ### Review evidence at `c6a4152`
 
@@ -40,6 +40,22 @@ Progress: reviewed the current plan and clean product diff. Added `--no-inline-c
 - The standalone suite passed: 13 passed and one skipped (`WinError 1314`, symlink creation unavailable). The clean install reported three low-severity npm audit findings. The configured local CI passed independently (170 passed, zero failed or skipped); it runs the bootstrap suite, not the standalone lint tests.
 - In a disposable checkout, the production selector returned the one staged Markdown path, `.factory/guide.md`. Its unstaged working-tree bytes contained YAML front matter, an empty link, and an inline rule suppression. The production helper exited 0. A direct run with the same installed ESLint, root config and path plus `--no-inline-config` exited 1, reported `markdown/no-empty-links` on the selected file, and left its bytes unchanged.
 - The POSIX setup issue is from inspection of `ci/test_lint_integration.py`; the standalone suite was rerun on Windows only.
+
+## Reassessment at `c1d9b61`: blocked
+
+The checkout at `c1d9b61` was clean, and `git diff --check 78625a3..HEAD` passed. The two production helpers linted all 34 selected files in the job checkout successfully. No Dagger or Factory orchestration changed.
+
+A Windows directory junction still bypasses the real-file selection rule. In a disposable checkout, the Git index contained only `tracked-parent/data.json`. After replacing `tracked-parent` with a junction to an untracked sibling directory, the selector still returned `tracked-parent/data.json`. ESLint read the malformed JSON in the untracked target, reported a parsing error, and exited 1 without changing its bytes. The parent junction appears as a directory to `os.lstat`, not as a symlink, so the existing component check follows it.
+
+The implementation loop was exhausted at this point; no product changes were made during reassessment.
+
+## Follow-up: Skip Windows directory junctions
+
+The shared file check now rejects a Windows junction before walking into it. Selection skips the redirected path, and the lint helper rejects it if supplied directly. The guide documents both symlinks and junctions.
+
+- **Windows integration regression:** A disposable checkout contains a staged JSON path whose parent is replaced with a junction to malformed, untracked JSON. The new test failed on the old selector. With the fix, the selector passes only the separate regular file to ESLint. Passing the redirected path explicitly fails before Node starts. The untracked file is unchanged.
+- **Standalone suite:** 14 passed, one skipped because this Windows account cannot create ordinary symlinks. The junction test ran and passed.
+- **Configured local CI:** All 170 bootstrap tests passed.
 
 ## Tests and evidence
 

@@ -14,7 +14,7 @@ verified:
 
 The host uses `git ls-files` to choose which JSON and Markdown paths to lint. ESLint then reads each selected path from the working tree. This split keeps untracked files out of the check while still catching unstaged edits to tracked files. Reading a Git snapshot instead would miss those working-tree edits, and asking ESLint to scan directories could include untracked files.
 
-The host passes literal paths to ESLint. It does not pass file contents or Git metadata. The selector skips paths that are missing, directories, or symlinks. The lint helper runs the installed ESLint once from the repository root with no autofix and disables inline ESLint configuration, so comments in a file cannot suppress required rules. An empty path list skips ESLint.
+The host passes literal paths to ESLint. It does not pass file contents or Git metadata. The selector skips missing paths and directories. It also skips paths that are symlinks or pass through symlinks or Windows directory junctions. The lint helper runs the installed ESLint once from the repository root with no autofix and disables inline ESLint configuration, so comments in a file cannot suppress required rules. An empty path list skips ESLint.
 
 ## Run the standalone checks
 
