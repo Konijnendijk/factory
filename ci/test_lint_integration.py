@@ -39,7 +39,7 @@ class InstalledEslintCheckoutTests(unittest.TestCase):
         subprocess.run(["cmd.exe", "/c", "npm", "ci"], cwd=cls.root, check=True)
 
     def setUp(self) -> None:
-        self.git("rm", "--cached", "-r", "--ignore-unmatch", ".")
+        self.git("reset", "--quiet")
         shutil.rmtree(self.root / ".factory", ignore_errors=True)
 
     def write(self, name: str, content: str) -> bytes:
@@ -110,6 +110,42 @@ class InstalledEslintCheckoutTests(unittest.TestCase):
                 self.assertIn(expected_message.casefold(), output.casefold())
                 self.assertEqual((self.root / name).read_bytes(), original)
                 self.write(name, valid_json if name == json_name else valid_markdown)
+
+    def test_root_config_applies_despite_untracked_nested_config(self) -> None:
+        name = "nested/data.json"
+        self.write(name, '{"key": 1, "key": 2}\n')
+        self.write(
+            "nested/eslint.config.mjs",
+            'export default [{ files: ["**/*.json"], rules: { "json/no-duplicate-keys": "off" } }];\n',
+        )
+        self.git("add", name)
+
+        selected = tracked_lint_paths(self.root)
+        self.assertEqual(selected, [name])
+        result = self.run_lint_capturing_output(selected)
+        output = f"{result.stdout}\n{result.stderr}"
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn("duplicate", output.casefold())
+
+    def test_force_staged_node_modules_file_is_linted_but_untracked_sibling_is_not(self) -> None:
+        selected_name = "node_modules/selected.json"
+        untracked_name = "node_modules/untracked.json"
+        self.write(selected_name, '{"valid": true}\n')
+        self.write(untracked_name, '{"invalid":\n')
+        self.git("add", "-f", selected_name)
+
+        selected = tracked_lint_paths(self.root)
+        self.assertEqual(selected, [selected_name])
+        result = self.run_lint_capturing_output(selected)
+        self.assertEqual(result.returncode, 0, f"{result.stdout}\n{result.stderr}")
+
+        invalid = self.write(selected_name, '{"broken":\n')
+        result = self.run_lint_capturing_output(tracked_lint_paths(self.root))
+        output = f"{result.stdout}\n{result.stderr}"
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn(str((self.root / selected_name).resolve()), output)
+        self.assertIn("Parsing error", output)
+        self.assertEqual((self.root / selected_name).read_bytes(), invalid)
 
     def test_bracketed_untracked_invalid_file_is_linted_only_after_staging(self) -> None:
         tracked_name = ".factory/[tracked].json"

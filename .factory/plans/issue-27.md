@@ -16,7 +16,13 @@ The [owner's clarification](https://github.com/Konijnendijk/factory/issues/27#is
 
 Added `ci/test_lint_integration.py`, which creates a temporary Git repository, installs the locked ESLint tools, and exercises the production selector and lint helper together. The tests cover valid dot-directory JSON and GFM with YAML front matter, three separate unstaged violations without file rewrites, and a bracketed untracked invalid file that fails only after staging. Added and indexed `knowledge-base/linting-json-and-markdown.md`, explaining index-based path selection and working-tree bytes. Standalone selector, invocation, and integration tests passed (11 passed, one skipped because Windows symlink creation is unavailable). Configured local CI passed both before and after the implementation commit (170 passed, zero failed or skipped).
 
-## Tests and evidence
+## Step 5 complete: Apply the root ESLint rules to every selected file
+
+The standalone invocation now explicitly loads the root `eslint.config.mjs` and negates ESLint's built-in `node_modules/` ignore for supplied paths. Literal paths, the single invocation, zero-warning policy, no-autofix behavior, and empty-list shortcut remain unchanged. Added invocation assertions and disposable-checkout regressions proving an untracked nested config cannot disable duplicate-key checks and a force-staged valid file under `node_modules/` is linted while an untracked malformed sibling is ignored; the selected file also fails on malformed JSON. No Dagger files changed. The first standalone run exposed an index cleanup issue after force-staging a file and then modifying its worktree bytes; the integration fixture now resets its index between cases.
+
+## Step 5 verification
+
+- **Standalone tests:** `C:/Users/Geert/AppData/Local/Python/bin/python.exe -B -m unittest -v ci.test_check ci.test_lint_integration` passed: 13 passed, one skipped because Windows symlink creation is unavailable. The integration checkout's `npm ci` succeeded and reported three low-severity audit findings; none failed.
 
 ## Tests and evidence
 
@@ -31,6 +37,9 @@ Added `ci/test_lint_integration.py`, which creates a temporary Git repository, i
 - **Standalone lint recheck at `d604d20`:** Used the installed tools to select and lint all 33 currently tracked and present JSON/Markdown files through the two helpers; the run passed. This checks clean repository inputs, not the pending negative fixtures.
 - **Configured local CI at `d604d20`:** Ran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/d5feceb0688a7008-Sh2ed8/task.json` from the control workspace. All 170 bootstrap tests passed; none failed or skipped.
 - **Standalone tests for step 4:** Ran `C:/Users/Geert/AppData/Local/Python/bin/python.exe -B -m unittest -v ci.test_check ci.test_lint_integration`: 11 passed and one skipped (`WinError 1314`, symlink creation unavailable). The integration fixture's `npm ci` succeeded and reported three low-severity audit findings; none failed.
+- **Review at `4951ba3`:** The checkout was clean, and `git diff --check 78625a3..HEAD` passed. The configured local CI command passed independently (170 passed, zero failed or skipped). The standalone tests also passed independently (11 passed, one skipped with `WinError 1314`). Local CI runs the bootstrap suite, not the standalone lint tests.
+- **Standalone regression probes at `4951ba3`:** With only `nested/data.json` staged, the helper rejected a duplicate key (exit 1). Adding an untracked nested `eslint.config.mjs` that disabled just `json/no-duplicate-keys` made the same tracked bytes pass (exit 0). In another input case, the selector returned `node_modules/selected.json` after it was force-staged, but ESLint ignored the valid JSON and failed on the resulting warning (exit 1). These probes used the locked tools in a disposable Git checkout and did not change product files.
+- **Candidate command probe:** Adding `--config eslint.config.mjs --ignore-pattern '!**/node_modules/'` to a direct invocation fixed both cases. The root duplicate-key rule ran despite the nested config. The selected dependency-directory file passed when valid and reported a parsing error when malformed. Its malformed unselected sibling did not affect the result. The production helper and automated coverage now implement this behavior.
 - **Local tools:** Node `v25.4.0` and npm `11.7.0` are available. The bare Python launchers fail in this shell, but `C:/Users/Geert/AppData/Local/Python/bin/python.exe` reported Python `3.15.2`. Use a working interpreter for the selector tests.
 
 ## Knowledge-base updates
