@@ -25,6 +25,11 @@ The bridge, worker, and their planned tests are future implementation work.
 - [x] Rendered both diagrams to PNG with PlantUML 1.2025.4 and visually checked labels, arrows, and branches against R1–R5 and the design prose. The first same-repository match routes to the workflow; confirmed absence returns `204` and lookup failure returns `503`, neither sending a signal. A routed delivery returns `202` only after Temporal accepts the signal, without waiting for the worker.
 - [x] Checked 19 local Markdown links and anchors. `git diff --check` passed, and configured local CI on the revised spec passed before commit: 170 passed, 0 failed, 0 skipped. The bootstrap tests do not exercise the proposed bridge. No product code, CI configuration, or knowledge-base changes were needed.
 
+### Feedback final review
+
+- Reviewed commit `25b3f8e` against the triggering comment and the existing design. The two diagrams clarify component responsibilities and delivery paths without changing the routing or acknowledgment rules. No work remains for this feedback request.
+- The implementation step rendered and visually checked both diagrams. Final review checked all 19 relative Markdown links and anchors and ran `git diff --check` against the feedback baseline. The configured local CI rerun passed: 170 passed, 0 failed, 0 skipped. The bootstrap suite does not render the diagrams or exercise the proposed bridge.
+
 ### Feedback baseline evidence
 
 - The checkout started clean at `68378a2` (`task.start` for this feedback run), with no commits after that point. The original spec commit `da412fb` and its review are already on the branch. At baseline, High Level Design had prose and tables but no architecture diagram.
