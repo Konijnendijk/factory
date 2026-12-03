@@ -85,7 +85,7 @@ Run a pinned Hadolint release in the shared local Dagger check for `apps/bridge/
 | `tests/unit/` | Pytest `test_*.py` files and Hypothesis examples for both apps. |
 | `tests/smoke/docker-compose.yaml` | Bridge and worker test services and an on-demand TCP probe. |
 | `tests/smoke/features/` | Behave feature file, Compose lifecycle in `environment.py`, and step definitions in `steps/`. |
-| Dagger module configuration and source | Python Dagger module exposing `verify` for containerized checks, image builds, and smoke tests. |
+| Dagger module configuration and source | Python `verify` function that defines the check stages, builds the images, and passes them to the smoke tests. Dagger runs the function when the CLI invokes it. |
 | `eslint.config.mjs`, `package.json`, `package-lock.json` | Root ESLint configuration and locked lint dependencies. |
 
 Keep each tool's normal discovery conventions. The explicit `tests/unit` and `tests/smoke/features` paths let the unit suite run without starting the smoke stack. Run Compose from `tests/smoke` so it finds `docker-compose.yaml` by default.
@@ -108,7 +108,7 @@ Install ESLint and both plugins with `npm ci` at the repository root in the lint
 
 In a separate lint container, run `hadolint --failure-threshold warning apps/bridge/Dockerfile apps/worker/Dockerfile` against those files from the same working-tree input used for the builds. Record the Hadolint release and pin its runner image by digest in the CI configuration. Keep linting separate from image builds and out of the app runtime images.
 
-Commit the Python, uv, Node, Docker/Compose, and Dagger version pins with the CI configuration. Pin the Dagger module's SDK dependencies in the module and document the compatible CLI and engine versions. The check does not use the existing host-only `ci` dependency group. Pin build and runner base images by digest. Do not install unpinned tools on demand during verification.
+Commit the Python, uv, Node, and Docker/Compose version pins with the CI configuration. Record the pinned Dagger CLI and engine versions, and commit the module configuration and generated SDK bindings. Pin build and runner base images by digest. Do not install unpinned tools on demand during verification.
 
 ### Dagger and Compose execution
 
