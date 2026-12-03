@@ -1,24 +1,21 @@
 # factory
 Self-implementing AI factory
 
-- [BB workflow bootstrap](bootstrap/README.md)
 - [Factory configuration](.factory/config.json) and [guidance](.factory/guidance/)
 - [Knowledge base](knowledge-base/index.md)
 
-## Python workspace
+## Develop
 
-The root `pyproject.toml` is the current root-only uv workspace. The supported versions are Python 3.15 and later (`requires-python`); the exact reproducible Python pin is in [`.python-version`](.python-version) (3.15.2). uv 0.13 and later is supported (`required-version`); the exact uv pin is in [`.uv-version`](.uv-version) (0.13.12). Keep these pin files available for future image builds and CI configuration.
+Use Python 3.15+ and uv 0.13+. Exact pins: Python 3.15.2 ([`.python-version`](.python-version)) and uv 0.13.12 ([`.uv-version`](.uv-version)).
 
-Install and verify the default development tools from the repository root with the committed lock:
+From the repository root, install the development tools from `uv.lock`:
 
 ```sh
 uv sync --locked --all-packages
 ```
 
-This installs the default `dev` group (Ruff, mypy, Import Linter, pytest, Hypothesis, and Behave). It fails if `uv.lock` is absent or out of date. The Dagger SDK is isolated in the non-default `ci` group; install only that group in a clean environment with:
+For optional host-only Dagger SDK setup in a clean environment, use `uv sync --locked --only-group ci`.
 
-```sh
-uv sync --locked --only-group ci
-```
+## Run
 
-Do not update or generate the lock as part of these install commands. Change `pyproject.toml` intentionally and regenerate `uv.lock` with the pinned uv release when dependencies change.
+Follow the [BB workflow bootstrap setup and run instructions](bootstrap/README.md#setup).
