@@ -14,7 +14,7 @@ Add an Import Linter contract to the root `pyproject.toml` for `factory_bridge` 
 ## Remaining work
 
 - [x] Configure `[tool.importlinter]` with `root_packages = ["factory_bridge", "factory_worker"]` and add a named `[[tool.importlinter.contracts]]` entry of type `independence` that lists both packages. Verify against the locked workspace and record the results below. Commit the configuration and plan, not the temporary fixtures or caches.
-- [ ] Review the implementation diff and rerun the exact configured local CI after implementation. Confirm that the lock and app sources are unchanged and that no test artifacts remain.
+- [x] Reviewed the implementation diff after testing; `uv.lock` and both app source trees are unchanged and no test artifacts remain. After the implementation commit, ran the exact configured local CI command from the control workspace: `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/4145a06febab4b67-A8zOtS/task.json` — passed (170 tests, 0 failures, 0 skipped).
 - [x] Reviewed the starting checkout diff and this plan before editing. The branch is `factory/issue-26` at `dbc506e`; the checkout has no tracked changes, and this plan is the only pre-existing untracked file.
 
 ### Implementation verification results
@@ -23,7 +23,7 @@ Used a disposable container built from the Python 3.15.2 and uv 0.13.12 images p
 
 Each negative case was run from the restored baseline and returned exit 1 with the named contract reported `BROKEN`: a direct `factory_bridge -> factory_worker` import; a direct `factory_worker -> factory_bridge` import; and a bridge import through a temporary in-package helper that imported `factory_worker` (5 files, 2 dependencies). After removing each fixture, the restored baseline passed again (4 files, 0 dependencies; contract `KEPT`).
 
-Temporary imports, helper, `.venv`, and generated app `__pycache__` directories were removed. The final diff contains only this configuration and this plan; `uv.lock` and both app source trees remain unchanged. The configured local CI command still needs to run after the implementation commit.
+Temporary imports, helper, `.venv`, and generated app `__pycache__` directories were removed. The final diff contains only this configuration and this plan; `uv.lock` and both app source trees remain unchanged. After the implementation commit, the configured local CI passed: `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/4145a06febab4b67-A8zOtS/task.json` ran `node --test bootstrap/factory.test.mjs` with 170 passed, 0 failed, and 0 skipped.
 
 ## Verification plan
 
