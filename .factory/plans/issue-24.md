@@ -8,7 +8,7 @@ Build a worker image that runs a foreground Python process without Temporal or c
 
 - Registered `apps/worker` in the workspace and regenerated the shared lock with uv 0.13.12. The worker has no runtime dependencies. Its typed Python module waits in the foreground without network or Temporal access and exits cleanly on termination.
 - Added a repository-root Docker build with digest-pinned Python 3.15.2 and uv 0.13.12. The builder validates the full workspace lock, installs only the selected app without default dependency groups, and copies only that environment into the non-root runtime. The Dockerfile-specific context excludes local caches and other app source while retaining workspace manifests for lock validation.
-- Documented building the worker image under **Develop** and running, inspecting, stopping, and removing the container under **Run** in the root README.
+- Documented building the worker image under **Develop** and starting the worker under **Run** in the root README.
 
 ## Earlier PR #41 README review
 
@@ -27,10 +27,11 @@ Build a worker image that runs a foreground Python process without Temporal or c
 
 [Selected feedback](https://github.com/Konijnendijk/factory/pull/41#discussion_r4804005999) asks to document only how to start the worker in the reviewed **Run** block. Keep the image build under **Develop** and leave the unrelated bootstrap setup link and worker implementation unchanged.
 
-- [x] Kept the build link and the existing `docker run` command. Removed the inspection, expected `true 0` output, and stop and removal instructions.
-- [x] Reviewed the README diff: **Run** gives only the worker startup step, the image tag matches the unchanged **Develop** build command, and the bootstrap setup link is unchanged. `git diff --check` passed, and configured local CI passed all 170 bootstrap tests before commit. The worker image and entry point are unchanged; prior runtime evidence is retained below.
+- [x] Implemented in `7b7bf96`: kept the build link and the existing `docker run` command. Removed the inspection, expected `true 0` output, and stop and removal instructions.
+- [x] Reviewed the committed diff from `c86ce58`. Only the README and this plan changed. The startup command uses the image tag from **Develop**, and the bootstrap setup link is unchanged. `git diff --check` passed.
+- [x] Reran configured local CI after the implementation commit: 170 bootstrap tests passed, with no failures. The tests do not cover the README; the diff review verifies the documentation change. The worker image and entry point are unchanged, so the prior runtime evidence below still applies.
 
-Baseline: The checkout was clean at `c86ce58` with no commits after the task start. The reviewed inspection and cleanup instructions are still present. Configured local CI passed all 170 bootstrap tests before this edit; those tests do not check the README instructions.
+No remaining work for the selected feedback.
 
 ## Tests and evidence
 
