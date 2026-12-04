@@ -25,8 +25,7 @@ Implement the bridge portion of [R1, R2, AC1, and AC2](../../specs/python-app-sk
 1. [x] Address the [manifest feedback](https://github.com/Konijnendijk/factory/pull/45#discussion_r4804317889). Remove the bridge console script and `[tool.uv.build-backend]` overrides. The existing `src/factory_bridge` path matches uv's default layout for `factory-bridge`. Keep the common `[build-system]` in both apps: without it, uv treats a project as non-packaged by default, but both Docker builds rely on `uv sync` installing the selected app so `python -m` can find it. The bridge Docker command already uses `python -m factory_bridge`. Leave the worker manifest and shared lock unchanged if the locked sync confirms no lock change is needed.
 2. [x] Address the [README feedback](https://github.com/Konijnendijk/factory/pull/45#discussion_r4804330281). Give the bridge the same “After building … start …” prose and standalone, detached, named `docker run` command as the worker, using `factory-bridge:local` and no published port. In a separate optional smoke section, create a named Docker network, connect the already-running bridge, and probe TCP port `8080` from a peer container. Document cleanup. Preserve the bootstrap link and worker instructions.
 3. [x] Build and smoke-test both app images after the manifest change, follow the documented bridge startup and probe in order, and run docs lint and `git diff --check`. Record the verification in the README commit.
-
-Run configured local CI on the README commit and report the result in the workflow summary.
+4. [x] Review both implementation commits and rerun configured local CI. No implementation steps remain.
 
 ### Follow-up tests and evidence
 
@@ -35,7 +34,7 @@ Run configured local CI on the README commit and report the result in the workfl
 | Locked workspace sync and static checks | Build and static | With the pinned Python and uv, `uv sync --locked --all-packages` installs both modules without changing `uv.lock`. Ruff lint and format and mypy still pass. |
 | App images and startup | Build and smoke | Build both images from the repository root with the locked configuration. Each image still contains only its own app and runtime dependencies. The bridge runs via its module entry point and closes a connection from a peer container on port `8080` without sending data. The worker stays running without Temporal. |
 | README startup and probe | Documentation review and smoke | The bridge and worker startup blocks use parallel wording and the matching build tags. The standalone bridge start and separate probe steps work in the documented order without publishing a host port. Run docs lint. |
-| Configured local CI | Bootstrap regression | On both review baseline `6151d91` and manifest commit `b8e6aa8`: 170 passed, 0 failed, 0 skipped. Rerun on the final revision; this suite does not verify Python packaging, Docker startup, or docs lint. |
+| Configured local CI | Bootstrap regression | On review baseline `6151d91`, manifest commit `b8e6aa8`, and README commit `63dcde0`: 170 passed, 0 failed, 0 skipped. This suite does not verify Python packaging, Docker startup, or docs lint. |
 
 ### Manifest step results
 
@@ -50,6 +49,11 @@ Run configured local CI on the README commit and report the result in the workfl
 - Both documented detached startup commands worked. The bridge joined the separate internal network and the documented peer probe connected to port `8080`. Two additional peer connections received EOF without data. The bridge stayed running without restarts or published ports, and the documented cleanup removed the bridge container and smoke network.
 - The worker stayed running with networking and restarts disabled, needed no Temporal service, and exited with code `0` when stopped.
 - `npm run lint:docs` and `git diff --check` passed.
+
+### Final review
+
+- The diff from `6151d91` through `63dcde0` changes only the bridge manifest, README, and this plan. Both packages retain the same `[build-system]` for the Docker installs. The shared lock, Dockerfiles, and runtime entry points are unchanged by the review follow-up.
+- The planner independently reran the configured local CI on `63dcde0`: 170 passed, 0 failed, 0 skipped. Docs lint and `git diff --check` also passed.
 
 ### Knowledge-base updates
 
