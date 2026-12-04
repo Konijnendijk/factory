@@ -44,8 +44,8 @@ Implement [R8 and AC7](../../specs/python-app-skeletons.md#r8-json-and-markdown-
 - Folded the lint instructions directly into `## Develop` for [review 6194358639](https://github.com/Konijnendijk/factory/pull/39#discussion_r4803971220). Kept the supported Node.js versions and both root-level npm commands. Explained why staging is unnecessary and left Python setup and `## Run` intact.
 - Verified the commands against `package.json`, the working-tree scope against `eslint.config.mjs`, and the Node.js versions against the installed ESLint package metadata.
 - `npm ci` and `npm run lint:docs` passed on Node.js 25.4.0 with npm 11.7.0. npm reported three low-severity advisories; no dependencies changed. `git diff --check` passed.
-- Before committing, the configured local CI launcher passed all 170 bootstrap tests. The bootstrap suite does not run docs lint. No test suite or knowledge-base changes were needed.
+- Commit `5e144b5` addressed the selected review. The diff from the feedback start changed only the README and this plan. The final review reran the configured local CI launcher on `5e144b5`: all 170 bootstrap tests passed. The bootstrap suite does not run docs lint. No test suite or knowledge-base changes were needed.
 
 ## Remaining work
 
-Dagger integration and source filtering remain in #31. Lint behavior and Factory's configured checks are unchanged.
+No work remains for review 6194358639. Lint behavior and Factory's configured checks are unchanged. Dagger integration and source filtering remain in #31.
