@@ -24,16 +24,8 @@ docker build -f apps/worker/Dockerfile -t factory-worker:local .
 
 Follow the [BB workflow bootstrap setup and run instructions](bootstrap/README.md#setup).
 
-After [building the worker image](#develop), start the container and inspect its status. The worker stays in the foreground inside the container without Temporal or credentials.
+After [building the worker image](#develop), start the worker:
 
 ```sh
 docker run --detach --name factory-worker --network none --restart=no factory-worker:local
-docker inspect --format '{{.State.Running}} {{.RestartCount}}' factory-worker
-```
-
-Wait a few seconds and run `docker inspect` again. Both inspections should print `true 0`. Then stop and remove the container:
-
-```sh
-docker stop factory-worker
-docker rm factory-worker
 ```
