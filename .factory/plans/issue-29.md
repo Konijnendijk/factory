@@ -12,11 +12,12 @@ The [issue clarification](https://github.com/Konijnendijk/factory/issues/29#issu
 - [x] Added the standalone runner at `ci/hadolint/Dockerfile` with Hadolint `v2.14.0`, the recorded OCI digest, repository-relative copies of both Dockerfiles, and the warning-threshold default command.
 - [x] Built the runner with the checkout root as context. Clean lint exited `0`; both original files' SHA-256 values remained unchanged (`bridge`: `a611f206f031675fc9a9af6ba90b267f89ebdc9ce666fc591561cd09b546130c`; `worker`: `e911d53ed1293aebc4018540bc07c4f956b585f158e46e961328c9bcbf8cb9dc`).
 - [x] In separate warning cases, lint exited `1` and reported `apps/bridge/Dockerfile:11 DL3003` and `apps/worker/Dockerfile:11 DL3003`; each modified app Dockerfile still built successfully (build status `0`). After restoring, the original SHA-256 values matched. A disposable worker syntax error exited `1` and reported `apps/worker/Dockerfile:18:1`. Lint did not modify the inputs.
-- [ ] Commit this runner and plan together, then run configured local CI and record its outcome.
+- [x] Committed the runner and plan together in `cb935f4` (`Add pinned standalone Hadolint runner`).
+- [x] Ran the exact configured local CI command after that commit from the control workspace: `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/c2e211e58a576492-Vozymm/task.json`. It passed: 170 tests, 0 failures, 0 skipped.
 
 ## Remaining work
 
-Commit the two scoped files and run configured local CI after committing. Keep app Dockerfiles, Dagger orchestration, and Factory check configuration unchanged.
+None for this plan step. Keep app Dockerfiles, Dagger orchestration, and Factory check configuration unchanged.
 
 ## Verification plan
 
