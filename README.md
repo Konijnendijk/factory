@@ -45,20 +45,3 @@ After [building the worker image](#develop), start the worker:
 ```sh
 docker run --detach --name factory-worker --network none --restart=no factory-worker:local
 ```
-
-### Optional: Smoke-test the bridge
-
-After starting the bridge, connect it to a Docker network and probe TCP port `8080` from a second container. The bridge accepts and closes the connection without exchanging data. No host port publication, credentials, or Temporal service is required.
-
-```sh
-docker network create --internal factory-bridge-smoke
-docker network connect factory-bridge-smoke factory-bridge
-docker run --rm --network factory-bridge-smoke --entrypoint /opt/bridge/bin/python factory-bridge:local -c "import socket; socket.create_connection(('factory-bridge', 8080), timeout=5).close()"
-```
-
-When you're done, remove the bridge container and the smoke-test network:
-
-```sh
-docker rm --force factory-bridge
-docker network rm factory-bridge-smoke
-```
