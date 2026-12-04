@@ -23,8 +23,10 @@ Implement the bridge portion of [R1, R2, AC1, and AC2](../../specs/python-app-sk
 [Review 6194772310](https://github.com/Konijnendijk/factory/pull/45#pullrequestreview-6194772310) asks to align the bridge manifest with the worker's and match the worker's startup instructions. Keep the existing module entry points, shared lock enforcement, and TCP-only behavior.
 
 1. [x] Address the [manifest feedback](https://github.com/Konijnendijk/factory/pull/45#discussion_r4804317889). Remove the bridge console script and `[tool.uv.build-backend]` overrides. The existing `src/factory_bridge` path matches uv's default layout for `factory-bridge`. Keep the common `[build-system]` in both apps: without it, uv treats a project as non-packaged by default, but both Docker builds rely on `uv sync` installing the selected app so `python -m` can find it. The bridge Docker command already uses `python -m factory_bridge`. Leave the worker manifest and shared lock unchanged if the locked sync confirms no lock change is needed.
-2. [ ] Address the [README feedback](https://github.com/Konijnendijk/factory/pull/45#discussion_r4804330281). Give the bridge the same short “After building … start …” prose and a standalone `docker run` command, as for the worker. Keep the TCP probe and its setup and cleanup separate from the startup command. Preserve the bootstrap link and worker instructions.
-3. [ ] Record verification for the implemented changes. Rerun configured local CI and check the diff for unrelated changes.
+2. [x] Address the [README feedback](https://github.com/Konijnendijk/factory/pull/45#discussion_r4804330281). Give the bridge the same “After building … start …” prose and standalone, detached, named `docker run` command as the worker, using `factory-bridge:local` and no published port. In a separate optional smoke section, create a named Docker network, connect the already-running bridge, and probe TCP port `8080` from a peer container. Document cleanup. Preserve the bootstrap link and worker instructions.
+3. [x] Build and smoke-test both app images after the manifest change, follow the documented bridge startup and probe in order, and run docs lint and `git diff --check`. Record the verification in the README commit.
+
+Run configured local CI on the README commit and report the result in the workflow summary.
 
 ### Follow-up tests and evidence
 
@@ -33,14 +35,21 @@ Implement the bridge portion of [R1, R2, AC1, and AC2](../../specs/python-app-sk
 | Locked workspace sync and static checks | Build and static | With the pinned Python and uv, `uv sync --locked --all-packages` installs both modules without changing `uv.lock`. Ruff lint and format and mypy still pass. |
 | App images and startup | Build and smoke | Build both images from the repository root with the locked configuration. Each image still contains only its own app and runtime dependencies. The bridge runs via its module entry point and closes a connection from a peer container on port `8080` without sending data. The worker stays running without Temporal. |
 | README startup and probe | Documentation review and smoke | The bridge and worker startup blocks use parallel wording and the matching build tags. The standalone bridge start and separate probe steps work in the documented order without publishing a host port. Run docs lint. |
-| Configured local CI | Bootstrap regression | Baseline rerun on `6151d91`: 170 passed, 0 failed, 0 skipped. The checkout had no commits after the review start. Rerun after implementation; this suite does not verify Python packaging or Docker startup. |
+| Configured local CI | Bootstrap regression | On both review baseline `6151d91` and manifest commit `b8e6aa8`: 170 passed, 0 failed, 0 skipped. Rerun on the final revision; this suite does not verify Python packaging, Docker startup, or docs lint. |
 
 ### Manifest step results
 
 - `uv sync --locked --all-packages` passed in a fresh Linux container with uv `0.13.12` and Python `3.15.2`. Both app packages built, installed, and imported from outside the workspace. The bridge no longer registers a console script. The SHA-256 of `uv.lock` matched before and after the sync, and the checkout's lock is unchanged.
 - The installed `python -m factory_bridge` accepted two loopback connections on port `8080`, closed both without sending data, and stayed running.
 - Ruff lint and format checks and mypy passed on all four app source files. The first lint run flagged executable bits supplied by the Windows bind mount. The rerun restored the tracked file modes in the container copy only.
-- README alignment, the app image smoke checks, and docs lint remain for the next step. Configured local CI is run after the manifest commit.
+- The planner reviewed the clean `b8e6aa8` checkout and reran configured local CI: 170 passed, 0 failed, 0 skipped. The diff since `6151d91` was limited to the bridge manifest and this plan and passed `git diff --check`. README alignment, app image smoke checks, and docs lint were deferred to the README step.
+
+### README step results
+
+- Both images built from the repository root on Docker Desktop (Linux/amd64). Each locked install produced an image with only its own Python package.
+- Both documented detached startup commands worked. The bridge joined the separate internal network and the documented peer probe connected to port `8080`. Two additional peer connections received EOF without data. The bridge stayed running without restarts or published ports, and the documented cleanup removed the bridge container and smoke network.
+- The worker stayed running with networking and restarts disabled, needed no Temporal service, and exited with code `0` when stopped.
+- `npm run lint:docs` and `git diff --check` passed.
 
 ### Knowledge-base updates
 

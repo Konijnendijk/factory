@@ -34,18 +34,31 @@ docker build -f apps/worker/Dockerfile -t factory-worker:local .
 
 Follow the [BB workflow bootstrap setup and run instructions](bootstrap/README.md#setup).
 
-After [building the bridge image](#develop), start it on a Docker network and probe port `8080` from a second container. The bridge accepts and closes the TCP connection without a request or response. No host port publication, credentials, or Temporal service is required.
+After [building the bridge image](#develop), start the bridge:
 
 ```sh
-docker network create factory-bridge-smoke
-docker run --detach --name factory-bridge --network factory-bridge-smoke factory-bridge:local
-docker run --rm --network factory-bridge-smoke --entrypoint /opt/bridge/bin/python factory-bridge:local -c "import socket; socket.create_connection(('factory-bridge', 8080), timeout=5).close()"
-docker rm --force factory-bridge
-docker network rm factory-bridge-smoke
+docker run --detach --name factory-bridge --restart=no factory-bridge:local
 ```
 
 After [building the worker image](#develop), start the worker:
 
 ```sh
 docker run --detach --name factory-worker --network none --restart=no factory-worker:local
+```
+
+### Optional: Smoke-test the bridge
+
+After starting the bridge, connect it to a Docker network and probe TCP port `8080` from a second container. The bridge accepts and closes the connection without exchanging data. No host port publication, credentials, or Temporal service is required.
+
+```sh
+docker network create --internal factory-bridge-smoke
+docker network connect factory-bridge-smoke factory-bridge
+docker run --rm --network factory-bridge-smoke --entrypoint /opt/bridge/bin/python factory-bridge:local -c "import socket; socket.create_connection(('factory-bridge', 8080), timeout=5).close()"
+```
+
+When you're done, remove the bridge container and the smoke-test network:
+
+```sh
+docker rm --force factory-bridge
+docker network rm factory-bridge-smoke
 ```
