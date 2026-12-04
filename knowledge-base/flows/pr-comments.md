@@ -12,8 +12,6 @@ verified:
     at: "2026-11-30T19:38:59Z"
 ---
 
-# Pull request comments
-
 Reuse the planning, implementation, and local CI loop from the [implementation workflow](implementation.md).
 
 ```plantuml

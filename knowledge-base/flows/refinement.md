@@ -16,8 +16,6 @@ verified:
     at: "2026-11-30T18:54:05Z"
 ---
 
-# Refinement
-
 Use the clear-issue guidelines to assess the issue and the questions template to request clarification.
 
 ```plantuml

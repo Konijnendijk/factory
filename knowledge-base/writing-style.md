@@ -21,8 +21,6 @@ verified:
     at: "2026-12-02T19:20:20Z"
 ---
 
-# Writing style
-
 ## Keep sentences short
 
 Give each sentence one main idea. Split sentences that cover several ideas. Cut words that add no meaning: write “now” instead of “at this point in time.”

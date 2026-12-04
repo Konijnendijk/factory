@@ -14,8 +14,6 @@ verified:
     at: "2026-12-02T19:39:23Z"
 ---
 
-# Implementation
-
 Implement an issue and open a PR. Use repository-provided:
 
 - Implementation instructions specific per issue type

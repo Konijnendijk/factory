@@ -10,8 +10,6 @@ verified:
     at: "2026-11-29T10:30:58Z"
 ---
 
-# Spec to issues
-
 On a closed pull request, start a comment with `@BOT spec-to-issues`. Replace `@BOT` with the GitHub bot's handle.
 
 Use repository-provided:

@@ -1,0 +1,11 @@
+**
+!.python-version
+!.uv-version
+!pyproject.toml
+!uv.lock
+!apps/
+!apps/**/
+!apps/**/pyproject.toml
+!apps/worker/src/**
+**/__pycache__/
+**/*.py[cod]

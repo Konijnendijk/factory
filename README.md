@@ -14,10 +14,20 @@ From the repository root, install the development tools from `uv.lock`:
 uv sync --locked --all-packages
 ```
 
-To build the TCP-only bridge image, run this command from the repository root with a Linux container engine:
+To lint JSON and Markdown, use Node.js 20.19+ (20.x), 22.13+ (22.x), or 24+. Run from the repository root:
+
+```sh
+npm ci
+npm run lint:docs
+```
+
+No staging is required: ESLint checks the working tree, including unstaged edits and untracked files, and skips ignored paths.
+
+To build either image, run its command from the repository root with a Linux container engine:
 
 ```sh
 docker build -f apps/bridge/Dockerfile -t factory-bridge:local .
+docker build -f apps/worker/Dockerfile -t factory-worker:local .
 ```
 
 ## Run
@@ -32,4 +42,10 @@ docker run --detach --name factory-bridge --network factory-bridge-smoke factory
 docker run --rm --network factory-bridge-smoke --entrypoint /opt/bridge/bin/python factory-bridge:local -c "import socket; socket.create_connection(('factory-bridge', 8080), timeout=5).close()"
 docker rm --force factory-bridge
 docker network rm factory-bridge-smoke
+```
+
+After [building the worker image](#develop), start the worker:
+
+```sh
+docker run --detach --name factory-worker --network none --restart=no factory-worker:local
 ```
