@@ -20,7 +20,7 @@ Keep the app code, dependency lock, and Factory configuration unchanged. Compose
 | `uv run --no-sync ruff check apps tests`, `uv run --no-sync ruff format --check apps tests`, and `uv run --no-sync mypy apps tests` | Static | App and test sources pass shared lint, format, and typing checks. Test functions, including generated parameters, have explicit annotations. |
 | Configured local CI | Bootstrap regression | `node --test bootstrap/factory.test.mjs` passes when invoked through the configured runner. This check does not exercise the Python examples. |
 
-Step 1 results: `uv sync --locked --all-packages` passed with uv 0.13.12 and Python 3.15.2; `uv run --no-sync pytest tests/unit` passed (4 tests); Ruff lint, Ruff format check, and mypy passed. The two intentional failure-propagation checks are deferred to step 2 as requested.
+Step 1 results: `uv sync --locked --all-packages` passed with uv 0.13.12 and Python 3.15.2; `uv run --no-sync pytest tests/unit` passed (4 tests); Ruff lint, Ruff format check, and mypy passed. The two intentional failure-propagation checks are deferred to step 2 as requested. After the implementation commit, configured local CI (`node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/f0466f50fe49bbb9-A12BSx/task.json`) passed: 170 passed, 0 failed, 0 skipped.
 
 ## Baseline evidence
 
