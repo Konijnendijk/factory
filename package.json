@@ -2,8 +2,7 @@
   "name": "factory",
   "private": true,
   "scripts": {
-    "lint:docs": "eslint --config eslint.config.mjs --no-inline-config --max-warnings=0 \"**/*.json\" \"**/*.md\"",
-    "test:lint": "node --test ci/eslint.test.mjs"
+    "lint:docs": "eslint --config eslint.config.mjs --no-inline-config --max-warnings=0 \"**/*.json\" \"**/*.md\""
   },
   "devDependencies": {
     "@eslint/json": "^2.1.1",

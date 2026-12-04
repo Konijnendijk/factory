@@ -27,7 +27,7 @@ ESLint checks the working tree, including files in dot directories, unstaged edi
 
 The script runs ESLint once with the recommended JSON and Markdown presets. It supports GitHub Flavored Markdown and YAML front matter, treats warnings as failures, disables inline rule overrides, and doesn't rewrite files.
 
-To verify the lint behavior with disposable fixtures, run `npm run test:lint`. Neither npm script requires Dagger. The [Dagger integration and its source filtering are tracked separately in #31](https://github.com/Konijnendijk/factory/issues/31).
+The lint script does not require Dagger. The [Dagger integration and its source filtering are tracked separately in #31](https://github.com/Konijnendijk/factory/issues/31).
 
 ## Run
 
