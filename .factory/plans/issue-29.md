@@ -15,9 +15,15 @@ The [issue clarification](https://github.com/Konijnendijk/factory/issues/29#issu
 - [x] Committed the runner and plan together in `cb935f4` (`Add pinned standalone Hadolint runner`).
 - [x] Ran the exact configured local CI command after that commit from the control workspace: `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/c2e211e58a576492-Vozymm/task.json`. It passed: 170 tests, 0 failures, 0 skipped.
 
+## Final verification
+
+- Reviewed the changes since `dbc506e`. Only the lint runner and this plan changed. The `v2.14.0` tag resolves to the digest in `ci/hadolint/Dockerfile`, and the rebuilt runner reports version `2.14.0`.
+- Reran the runner from the checkout root. The clean files passed. In separate disposable cases, each buildable warning failed with `DL3003` and the affected path. The worker syntax error also failed and reported `apps/worker/Dockerfile:18:1`. Both warning variants built successfully. SHA-256 checks before and after each lint run confirmed that neither input changed.
+- Reran configured local CI through `bootstrap/local-ci.mjs` using the task file. All 170 tests passed with no failures or skips.
+
 ## Remaining work
 
-None for this plan step. Keep app Dockerfiles, Dagger orchestration, and Factory check configuration unchanged.
+None for #29. Shared input wiring and the check that a passing lint stage still requires both image builds belong to [#31](https://github.com/Konijnendijk/factory/issues/31).
 
 ## Verification plan
 
