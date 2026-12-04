@@ -14,20 +14,14 @@ From the repository root, install the development tools from `uv.lock`:
 uv sync --locked --all-packages
 ```
 
-### Lint JSON and Markdown
-
-Use Node.js 20.19 or later in the 20.x series, 22.13 or later in the 22.x series, or 24 and later. From the repository root, install the locked lint tools and run ESLint:
+To lint JSON and Markdown, use Node.js 20.19+ (20.x), 22.13+ (22.x), or 24+. Run from the repository root:
 
 ```sh
 npm ci
 npm run lint:docs
 ```
 
-ESLint checks the working tree, including files in dot directories, unstaged edits, and untracked files that aren't ignored. You don't need to stage files. The check skips paths ignored by the root `.gitignore`, installed dependencies, and local Factory state (`bootstrap/.factory-local/`).
-
-The script runs ESLint once with the unmodified recommended JSON and Markdown presets. It supports GitHub Flavored Markdown and YAML front matter, treats warnings as failures, and doesn't rewrite files. The repository uses npm lockfile format 1 so the generated lockfile passes the same JSON checks as other files.
-
-The lint script does not require Dagger. The [Dagger integration and its source filtering are tracked separately in #31](https://github.com/Konijnendijk/factory/issues/31).
+No staging is required: ESLint checks the working tree, including unstaged edits and untracked files, and skips ignored paths.
 
 ## Run
 
