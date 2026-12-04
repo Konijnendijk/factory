@@ -18,7 +18,10 @@ Build a worker image that runs a foreground Python process without Temporal or c
 - [x] Reviewed the README diff against the feedback and the worker Dockerfile. Verified that all five Docker commands are unchanged and in build-to-cleanup order, with the same image tag and container name.
 - [x] Verified the committed follow-up (`c3acf4f`). The diff from the reviewed head changes only the README and this plan and passes `git diff --check`. Configured local CI passed all 170 bootstrap tests with no failures.
 
-No work remains for the selected feedback. The worker implementation is unchanged, so Docker was not rerun; the earlier build and runtime evidence is below. Before merging PR #41, resolve the separate conflicts with `origin/main` (`bf6d558`) in `README.md` and `uv.lock`. This follow-up does not integrate the base branch.
+## Rebase onto current main
+
+- Rebased PR #41 onto `bf6d558`. Kept the worker instructions and workspace member, preserved the removal of the unused Dagger SDK group, and regenerated `uv.lock` with pinned uv `0.13.12`.
+- The worker sources and Dockerfile are unchanged from the previous PR tip. `uv lock --check`, the Linux image build, the no-network worker smoke check and clean shutdown, and all 170 bootstrap tests passed after the rebase.
 
 ## Tests and evidence
 
