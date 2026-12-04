@@ -10,6 +10,7 @@ Build a bridge image from the repository root using the committed uv workspace l
 - Added the bridge project manifest and typed standard-library listener, and registered `apps/bridge` in the workspace.
 - A bounded source-level smoke test passed: the listener accepted two local TCP connections without application data and stayed running. This does not replace the required locked-install check.
 - The pinned uv 0.13.12 executable is unavailable, so the shared lock cannot safely be regenerated and the locked install, Ruff, and mypy checks remain pending. The Docker Desktop Linux engine is also unavailable, so Docker-dependent verification cannot run in this environment.
+- After commit `5e47e62`, the configured local CI command passed: 170 tests passed, 0 failed, 0 skipped. The source-level TCP probe and TOML/Python syntax checks passed; Ruff and mypy were unavailable as local modules.
 
 ## Remaining steps
 
