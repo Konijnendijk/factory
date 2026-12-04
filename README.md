@@ -23,6 +23,18 @@ npm run lint:docs
 
 No staging is required: ESLint checks the working tree, including unstaged edits and untracked files, and skips ignored paths.
 
+To build the worker image, run this command from the repository root with a Linux container engine:
+
+```sh
+docker build -f apps/worker/Dockerfile -t factory-worker:local .
+```
+
 ## Run
 
 Follow the [BB workflow bootstrap setup and run instructions](bootstrap/README.md#setup).
+
+After [building the worker image](#develop), start the worker:
+
+```sh
+docker run --detach --name factory-worker --network none --restart=no factory-worker:local
+```
