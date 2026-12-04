@@ -1,14 +1,18 @@
 # Knowledge base change log
 
+## 2026-12-04
+
+- The [authoring guide](writing-knowledge-entries.md) uses each entry's frontmatter title as its top-level heading.
+
 ## 2026-12-02
 
-- The [implementation diagram](flows/implementation.md#implementation) shows how Factory blocks pickup on open same-repository dependencies and rechecks eligibility when they close.
+- The [implementation diagram](flows/implementation.md) shows how Factory blocks pickup on open same-repository dependencies and rechecks eligibility when they close.
 
 ## 2026-11-30
 
 - Added the [writing style guide](writing-style.md) for clear sentences, cohesive paragraphs, explicit references, and choosing between lists and prose.
-- The [PR feedback diagram](flows/pr-comments.md#pull-request-comments) includes reviews as well as comments.
-- The [refinement diagram](flows/refinement.md#refinement) shows that Factory does not refine an issue again after a matching PR opens, even if the PR later closes or merges.
+- The [PR feedback diagram](flows/pr-comments.md) includes reviews as well as comments.
+- The [refinement diagram](flows/refinement.md) shows that Factory does not refine an issue again after a matching PR opens, even if the PR later closes or merges.
 
 ## 2026-11-29
 

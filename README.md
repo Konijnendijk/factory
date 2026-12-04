@@ -25,7 +25,7 @@ npm run lint:docs
 
 ESLint checks the working tree, including files in dot directories, unstaged edits, and untracked files that aren't ignored. You don't need to stage files. The check skips paths ignored by the root `.gitignore`, installed dependencies, and local Factory state (`bootstrap/.factory-local/`).
 
-The script runs ESLint once with the recommended JSON and Markdown presets. It supports GitHub Flavored Markdown and YAML front matter, treats warnings as failures, disables inline rule overrides, and doesn't rewrite files.
+The script runs ESLint once with the unmodified recommended JSON and Markdown presets. It supports GitHub Flavored Markdown and YAML front matter, treats warnings as failures, and doesn't rewrite files. The repository uses npm lockfile format 1 so the generated lockfile passes the same JSON checks as other files.
 
 The lint script does not require Dagger. The [Dagger integration and its source filtering are tracked separately in #31](https://github.com/Konijnendijk/factory/issues/31).
 

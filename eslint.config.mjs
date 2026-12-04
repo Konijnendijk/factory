@@ -19,14 +19,4 @@ export default defineConfig([
     language: "markdown/gfm",
     languageOptions: { frontmatter: "yaml" },
   },
-  {
-    // npm identifies the root package with the empty key in `packages`.
-    files: ["package-lock.json"],
-    rules: { "json/no-empty-keys": "off" },
-  },
-  {
-    // OKF metadata titles are not headings in the rendered document.
-    files: ["knowledge-base/**/*.md"],
-    rules: { "markdown/no-multiple-h1": ["error", { frontmatterTitle: "" }] },
-  },
 ]);
