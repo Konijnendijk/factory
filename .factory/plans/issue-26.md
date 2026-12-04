@@ -6,16 +6,8 @@ Add an Import Linter contract to the root `pyproject.toml` for `factory_bridge` 
 
 ## Progress and evidence
 
-- The checkout started clean at `dbc506e` (`task.start`). No implementation commits follow it. The locked workspace from #22 and both real skeletons from #23 and #24 are present. Both apps currently import only the standard library.
-- The root manifest already lists Import Linter in the `dev` group, and `uv.lock` pins Import Linter 2.17. The manifest does not yet configure any Import Linter roots or contracts.
-- The exact configured local CI passed on the starting commit: 170 passed, 0 failed, 0 skipped. The bootstrap test suite does not run Import Linter. No contract results exist yet.
-- `uv` is not on the host shell's PATH. The Linux Docker engine is available; if needed, use a disposable verification container with the Python 3.15.2 and uv 0.13.12 images pinned in the app Dockerfiles. The app runtime images do not contain the verification tools or both packages.
-
-## Remaining work
-
-- [x] Configure `[tool.importlinter]` with `root_packages = ["factory_bridge", "factory_worker"]` and add a named `[[tool.importlinter.contracts]]` entry of type `independence` that lists both packages. Verify against the locked workspace and record the results below. Commit the configuration and plan, not the temporary fixtures or caches.
-- [x] Reviewed the implementation diff after testing; `uv.lock` and both app source trees are unchanged and no test artifacts remain. After the implementation commit, ran the exact configured local CI command from the control workspace: `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/4145a06febab4b67-A8zOtS/task.json` — passed (170 tests, 0 failures, 0 skipped).
-- [x] Reviewed the starting checkout diff and this plan before editing. The branch is `factory/issue-26` at `dbc506e`; the checkout has no tracked changes, and this plan is the only pre-existing untracked file.
+- The starting commit, `dbc506e`, includes the locked uv workspace from #22 and both app skeletons from #23 and #24. The lock pins Import Linter 2.17 in the `dev` group. Both apps import only the standard library.
+- `8efd3e0` adds the two package roots and the named `independence` contract to the shared configuration. `9753075` records the implementation checks. The final review confirmed that only `pyproject.toml` and this plan differ from the starting commit and that `git diff --check` passes.
 
 ### Implementation verification results
 
@@ -23,9 +15,13 @@ Used a disposable container built from the Python 3.15.2 and uv 0.13.12 images p
 
 Each negative case was run from the restored baseline and returned exit 1 with the named contract reported `BROKEN`: a direct `factory_bridge -> factory_worker` import; a direct `factory_worker -> factory_bridge` import; and a bridge import through a temporary in-package helper that imported `factory_worker` (5 files, 2 dependencies). After removing each fixture, the restored baseline passed again (4 files, 0 dependencies; contract `KEPT`).
 
-Temporary imports, helper, `.venv`, and generated app `__pycache__` directories were removed. The final diff contains only this configuration and this plan; `uv.lock` and both app source trees remain unchanged. After the implementation commit, the configured local CI passed: `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/4145a06febab4b67-A8zOtS/task.json` ran `node --test bootstrap/factory.test.mjs` with 170 passed, 0 failed, and 0 skipped.
+The final diff has no test fixtures, lock changes, or app source changes. The final review reran `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/4145a06febab4b67-A8zOtS/task.json` from the control workspace: 170 passed, 0 failed, and 0 skipped. The configured bootstrap suite does not run Import Linter; the static checks above verify the contract separately.
 
-## Verification plan
+## Remaining work
+
+None for #26. Dagger integration remains in [#31](https://github.com/Konijnendijk/factory/issues/31).
+
+## Verification cases
 
 Run `uv sync --locked --all-packages` from the workspace root, then `uv run --no-sync lint-imports` for each static case. Use disposable copies of the real sources for negative cases. Start each case from the independent baseline so a previous violation cannot account for the failure.
 
