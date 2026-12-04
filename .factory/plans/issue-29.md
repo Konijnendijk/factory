@@ -15,15 +15,30 @@ The [issue clarification](https://github.com/Konijnendijk/factory/issues/29#issu
 - [x] Committed the runner and plan together in `cb935f4` (`Add pinned standalone Hadolint runner`).
 - [x] Ran the exact configured local CI command after that commit from the control workspace: `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/c2e211e58a576492-Vozymm/task.json`. It passed: 170 tests, 0 failures, 0 skipped.
 
-## Final verification
+## Original verification (Hadolint v2.14.0)
 
 - Reviewed the changes since `dbc506e`. Only the lint runner and this plan changed. The `v2.14.0` tag resolves to the digest in `ci/hadolint/Dockerfile`, and the rebuilt runner reports version `2.14.0`.
 - Reran the runner from the checkout root. The clean files passed. In separate disposable cases, each buildable warning failed with `DL3003` and the affected path. The worker syntax error also failed and reported `apps/worker/Dockerfile:18:1`. Both warning variants built successfully. SHA-256 checks before and after each lint run confirmed that neither input changed.
 - Reran configured local CI through `bootstrap/local-ci.mjs` using the task file. All 170 tests passed with no failures or skips.
 
-## Remaining work
+## PR #46 feedback: upgrade Hadolint to v2.15.1
 
-None for #29. Shared input wiring and the check that a passing lint stage still requires both image builds belong to [#31](https://github.com/Konijnendijk/factory/issues/31).
+The [selected review](https://github.com/Konijnendijk/factory/pull/46#pullrequestreview-6195156785) has an empty summary and one [inline request](https://github.com/Konijnendijk/factory/pull/46#discussion_r4804632343) to use `v2.15.1`. Update the standalone runner's release and digest together. Preserve both input paths, the warning threshold, and the read-only behavior. No app Dockerfile or Factory check configuration changes are planned. Shared input wiring and the check that a passing lint stage still requires both image builds belong to [#31](https://github.com/Konijnendijk/factory/issues/31).
+
+### Baseline evidence
+
+- The feedback checkout started clean at `4d2bdd4`, with no commits or changes since the feedback start. The runner still pins `v2.14.0`. The earlier container results apply only to that version.
+- `docker buildx imagetools inspect` resolved the official `docker.io/hadolint/hadolint:v2.15.1` tag to the OCI index `sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d`. The index includes Linux amd64 and arm64 images.
+- Configured local CI for this feedback job passed at the baseline: 170 tests, 0 failures, 0 skips. The bootstrap test suite does not exercise Hadolint.
+
+### Upgrade results
+
+- [x] Updated only the `FROM` line in `ci/hadolint/Dockerfile`. The official `v2.15.1` tag resolves to the pinned OCI index digest.
+- [x] Built the pinned runner from the checkout root on Linux amd64. It reported Hadolint `2.15.1`. The default command linted both clean Dockerfiles with no findings and exited `0`.
+- [x] Built both disposable warning variants successfully (exit `0`). Lint exited `1` for each variant and reported `DL3003` at `apps/bridge/Dockerfile:11` or `apps/worker/Dockerfile:11`, respectively.
+- [x] Added an invalid instruction to a disposable worker Dockerfile. Lint exited `1` and reported the syntax error at `apps/worker/Dockerfile:18:1`.
+- [x] Compared both input SHA-256 hashes before and after each lint run. All hashes matched, and neither app Dockerfile in the checkout changed. Removed the disposable contexts.
+- [x] Ran configured local CI on the updated runner before committing: `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/1fa884dc724ef181-RY3yVi/task.json`. All 170 tests passed with no failures or skips. Repeat the same check after committing the runner and plan together.
 
 ## Verification plan
 
