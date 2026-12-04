@@ -38,7 +38,11 @@ The [selected review](https://github.com/Konijnendijk/factory/pull/46#pullreques
 - [x] Built both disposable warning variants successfully (exit `0`). Lint exited `1` for each variant and reported `DL3003` at `apps/bridge/Dockerfile:11` or `apps/worker/Dockerfile:11`, respectively.
 - [x] Added an invalid instruction to a disposable worker Dockerfile. Lint exited `1` and reported the syntax error at `apps/worker/Dockerfile:18:1`.
 - [x] Compared both input SHA-256 hashes before and after each lint run. All hashes matched, and neither app Dockerfile in the checkout changed. Removed the disposable contexts.
-- [x] Ran configured local CI on the updated runner before committing: `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/1fa884dc724ef181-RY3yVi/task.json`. All 170 tests passed with no failures or skips. Repeat the same check after committing the runner and plan together.
+- [x] Reviewed implementation commit `a4c01bb` against feedback start `4d2bdd4`. Only the runner's `FROM` line and this plan changed. The input paths and warning threshold stayed the same.
+- [x] Independently confirmed the registry digest, built the runner from the checkout root, and verified version `2.15.1`. The clean lint run exited `0` with no findings, and both input hashes matched before and after the run.
+- [x] Reran configured local CI after the implementation commit: `node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/1fa884dc724ef181-RY3yVi/task.json`. All 170 tests passed with no failures or skips.
+
+No work remains for this review. Dagger integration remains in [#31](https://github.com/Konijnendijk/factory/issues/31).
 
 ## Verification plan
 
