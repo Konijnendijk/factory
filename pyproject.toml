@@ -20,7 +20,7 @@ package = false
 required-version = ">=0.13"
 
 [tool.uv.workspace]
-members = ["apps/worker"]
+members = ["apps/bridge", "apps/worker"]
 
 [tool.ruff]
 fix = false
