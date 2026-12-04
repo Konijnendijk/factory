@@ -31,4 +31,8 @@ The [selected PR #39 review](https://github.com/Konijnendijk/factory/pull/39#dis
 - After removing the fixture suite, `npm ci` and `npm run lint:docs` passed on Node.js 25.4.0 with npm 11.7.0. The install still reported three low-severity advisories. Neither the README nor the npm scripts refer to the suite.
 - The R8/AC7 static check passed with valid dot-directory JSON and Markdown using GFM and YAML front matter. Each unstaged edit (malformed JSON in a tracked dot directory, duplicate JSON keys, and an empty Markdown link) exited with status 1 and the expected diagnostic. A malformed non-ignored untracked JSON file also failed. All failing inputs were byte-for-byte unchanged.
 - The lint command exited with status 0 for malformed JSON under Git-ignored `dist/`, `.cache/`, `node_modules/`, and `bootstrap/.factory-local/`. All temporary inputs were removed or restored, and lint passed again.
-- The configured local CI passed all 170 bootstrap tests before the cleanup commit. `git diff --check` passed.
+- On `b180208`, `npm run lint:docs` passed on the working tree and the configured local CI launcher passed all 170 bootstrap tests. `git diff --check` passed for the feedback changes. The fixture file is absent, and no tracked scripts or developer docs reference it. The ESLint config, lockfile, and Factory check configuration match the start of this feedback run.
+
+## Remaining work
+
+None for the selected review. Commit `b180208` removes the dedicated fixture suite. Running ESLint during builds and filtering Dagger inputs remain tracked in #31.
