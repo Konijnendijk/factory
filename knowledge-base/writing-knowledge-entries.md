@@ -4,9 +4,7 @@ title: Writing knowledge entries
 description: How to add and maintain OKF concepts in this bundle.
 ---
 
-# Writing knowledge entries
-
-1. Create a Markdown file with a descriptive filename. Begin it with YAML frontmatter that includes a non-empty `type`. Add a `title` and a one-sentence `description` to help readers find it.
+1. Create a Markdown file with a descriptive filename. Begin it with YAML frontmatter that includes a non-empty `type`. Add a `title` and a one-sentence `description` to help readers find it. The frontmatter title serves as the top-level heading; start any body headings at `##`.
 2. Document one topic per file. Link to related entries using relative Markdown links and record source material in `sources` when applicable.
 3. Set `generated.by` to the author or agent and `generated.at` to the RFC 3339 timestamp of the last substantive edit. Update both after a substantive edit.
 4. After checking the entry against its sources, add a `verified` event with `by` identifying the reviewer and `at` recording the RFC 3339 timestamp of the check. Leave `verified` absent until a check occurs. After a substantive edit, only checks at or after `generated.at` count as current.

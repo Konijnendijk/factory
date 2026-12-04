@@ -14,6 +14,15 @@ From the repository root, install the development tools from `uv.lock`:
 uv sync --locked --all-packages
 ```
 
+To lint JSON and Markdown, use Node.js 20.19+ (20.x), 22.13+ (22.x), or 24+. Run from the repository root:
+
+```sh
+npm ci
+npm run lint:docs
+```
+
+No staging is required: ESLint checks the working tree, including unstaged edits and untracked files, and skips ignored paths.
+
 To build the worker image, run this command from the repository root with a Linux container engine:
 
 ```sh
