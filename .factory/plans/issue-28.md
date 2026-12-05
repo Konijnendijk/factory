@@ -9,7 +9,10 @@ Keep the app code, dependency lock, and Factory configuration unchanged. Compose
 ## Remaining steps
 
 1. [x] Add `tests/unit/test_bridge.py` and `tests/unit/test_worker.py` with descriptive names for the fixed-input and generated examples. For the bridge fixed-input test, substitute a test double for `TCPServer`. Assert that the existing `main()` passes the expected address and handler to the server and calls `serve_forever` without opening a socket. The listener has fixed configuration and the connection handler intentionally does nothing; use a clearly named integer property placeholder, with a removal comment, rather than inventing input-driven behavior. For the worker fixed-input test, substitute signal registration and the blocking wait and verify that `main()` registers its stop handler for `SIGINT` and `SIGTERM` and waits. For the worker property, generate from the two supported signals and verify that the stop handler raises `SystemExit` with code `0`. Call the handler directly rather than sending signals. Run the locked install, the unit suite, and the shared Python checks, then record results.
-2. [ ] Verify failure propagation. Introduce a failing assertion into a fixed-input example and run `uv run --no-sync pytest tests/unit`. Restore the assertion, introduce a failing property, and run the same command again. Record each expected nonzero exit and the corresponding failed test. Restore the property, rerun the passing suite, and review the diff to confirm neither temporary change remains.
+2. [x] Verify failure propagation with two independent runs of `uv run --no-sync pytest tests/unit`:
+   - In `tests/unit/test_worker.py`, temporarily change the expected wait calls from `["wait"]` to `[]`. Confirm pytest exits `1` and reports `test_main_registers_stop_signals_and_waits` as the only failure. Restore the assertion.
+   - In `tests/unit/test_bridge.py`, temporarily invert the equality in `test_integer_addition_placeholder_is_commutative`. Confirm pytest exits `1` and reports that property as the only failure, with a falsifying example. Restore the property.
+   - Rerun the same command with both tests restored. Expect all four tests to pass. Confirm `git diff HEAD -- tests/unit` is empty, record the results here, and commit only the plan.
 
 ## Verification
 
@@ -20,12 +23,14 @@ Keep the app code, dependency lock, and Factory configuration unchanged. Compose
 | `uv run --no-sync ruff check apps tests`, `uv run --no-sync ruff format --check apps tests`, and `uv run --no-sync mypy apps tests` | Static | App and test sources pass shared lint, format, and typing checks. Test functions, including generated parameters, have explicit annotations. |
 | Configured local CI | Bootstrap regression | `node --test bootstrap/factory.test.mjs` passes when invoked through the configured runner. This check does not exercise the Python examples. |
 
-Step 1 results: `uv sync --locked --all-packages` passed with uv 0.13.12 and Python 3.15.2; `uv run --no-sync pytest tests/unit` passed (4 tests); Ruff lint, Ruff format check, and mypy passed. The two intentional failure-propagation checks are deferred to step 2 as requested. After the implementation commit, configured local CI (`node bootstrap/local-ci.mjs bootstrap/.factory-local/jobs/f0466f50fe49bbb9-A12BSx/task.json`) passed: 170 passed, 0 failed, 0 skipped.
+Step 1 evidence: `4c46e8c` added the four examples. The implementer reported that `uv sync --locked --all-packages` passed with uv 0.13.12 and Python 3.15.2. The unit suite passed all four tests, and Ruff lint, Ruff format check, and mypy passed. `103cb46` records the implementer's post-commit configured local CI result: 170 passed, 0 failed, 0 skipped.
+
+Recovery: The worker could not launch uv from `PATH`, so verification resumed in the same checkout with the explicit uv 0.13.12 executable and Python 3.15.2. The locked install passed. The altered worker assertion and the inverted bridge property each produced one expected failure, three passing tests, and exit code 1. Hypothesis reported the counterexample `left=0, right=0`. Both sources were restored byte-for-byte; the original suite passed all four tests. Ruff lint, Ruff format check, mypy, and `git diff --check` all passed.
 
 ## Baseline evidence
 
 - The checkout started clean at `dbc506e`, with no implementation commits since the task start and no `tests/unit/` suite. The locked workspace (#22) and both app skeletons (#23 and #24) are present. `uv.lock` already includes pytest, Hypothesis, Ruff, and mypy.
-- The planner ran the configured local CI on the baseline: 170 passed, 0 failed, 0 skipped. The baseline passed `git diff --check`. Python verification is pending: the examples do not exist yet, and `uv` was not on the planner's `PATH`.
+- The planner ran the configured local CI on the baseline: 170 passed, 0 failed, 0 skipped. The baseline passed `git diff --check`. At baseline, the examples did not exist and `uv` was not on the planner's `PATH`.
 
 ## Knowledge-base updates
 
