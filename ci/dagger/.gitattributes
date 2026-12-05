@@ -1,0 +1,3 @@
+/sdk/** linguist-generated
+# Keep the generated binding byte-for-byte, including generator whitespace.
+/sdk/src/dagger/client/gen.py whitespace=-blank-at-eol
