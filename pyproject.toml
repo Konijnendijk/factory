@@ -22,6 +22,14 @@ required-version = ">=0.13"
 [tool.uv.workspace]
 members = ["apps/bridge", "apps/worker"]
 
+[tool.importlinter]
+root_packages = ["factory_bridge", "factory_worker"]
+
+[[tool.importlinter.contracts]]
+name = "Bridge and worker are independent"
+type = "independence"
+modules = ["factory_bridge", "factory_worker"]
+
 [tool.ruff]
 fix = false
 
