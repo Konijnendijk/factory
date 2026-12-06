@@ -1,0 +1,13 @@
+name: factory-smoke
+
+services:
+  bridge:
+    image: ${BRIDGE_IMAGE:?set BRIDGE_IMAGE to a locally built bridge image}
+    pull_policy: never
+    restart: "no"
+    ports:
+      - "127.0.0.1::8080"
+  worker:
+    image: ${WORKER_IMAGE:?set WORKER_IMAGE to a locally built worker image}
+    pull_policy: never
+    restart: "no"

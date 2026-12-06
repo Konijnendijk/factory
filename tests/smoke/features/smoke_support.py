@@ -1,0 +1,59 @@
+"""Bounded Docker operations on the daemon selected by the caller."""
+
+import subprocess
+import time
+from pathlib import Path
+
+SMOKE_DIR = Path(__file__).resolve().parents[1]
+PROJECT = "factory-smoke"
+STARTUP_TIMEOUT = 20.0
+
+
+class SmokeError(RuntimeError):
+    """The selected Compose stack did not meet the smoke check requirements."""
+
+
+def docker(*args: str, timeout: float) -> str:
+    try:
+        result = subprocess.run(
+            ["docker", *args],
+            cwd=SMOKE_DIR,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        raise SmokeError(str(exc)) from exc
+    except subprocess.TimeoutExpired as exc:
+        msg = f"docker {' '.join(args)} timed out after {timeout:.1f}s"
+        raise SmokeError(msg) from exc
+    except OSError as exc:
+        msg = f"Could not run Docker: {exc}"
+        raise SmokeError(msg) from exc
+    return result.stdout.rstrip("\r\n")
+
+
+def compose(*args: str, timeout: float) -> str:
+    return docker("compose", "--project-name", PROJECT, *args, timeout=timeout)
+
+
+def remaining(deadline: float, service: str) -> float:
+    seconds = deadline - time.monotonic()
+    if seconds <= 0:
+        msg = f"{service} did not become ready within {STARTUP_TIMEOUT:g}s"
+        raise SmokeError(msg)
+    return seconds
+
+
+def start(service: str, deadline: float) -> None:
+    compose(
+        "up",
+        "--detach",
+        "--no-build",
+        "--pull",
+        "never",
+        service,
+        timeout=remaining(deadline, service),
+    )

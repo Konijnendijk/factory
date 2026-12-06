@@ -13,6 +13,7 @@ class ConnectionHandler(socketserver.BaseRequestHandler):
 def main() -> None:
     """Listen on all interfaces at TCP port 8080."""
     with socketserver.TCPServer(("0.0.0.0", 8080), ConnectionHandler) as server:
+        print("Bridge startup complete", flush=True)
         server.serve_forever()
 
 
