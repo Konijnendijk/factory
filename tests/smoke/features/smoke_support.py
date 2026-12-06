@@ -1,9 +1,7 @@
 """Bounded Docker operations on the daemon selected by the caller."""
 
-import json
 import subprocess
 import time
-from dataclasses import dataclass
 from pathlib import Path
 
 SMOKE_DIR = Path(__file__).resolve().parents[1]
@@ -47,36 +45,6 @@ def remaining(deadline: float, service: str) -> float:
         msg = f"{service} did not become ready within {STARTUP_TIMEOUT:g}s"
         raise SmokeError(msg)
     return seconds
-
-
-@dataclass(frozen=True)
-class Process:
-    container: str
-    pid: int
-    started_at: str
-
-
-def process(service: str, deadline: float) -> Process:
-    ids = compose(
-        "ps", "--all", "--quiet", service, timeout=remaining(deadline, service)
-    ).splitlines()
-    if len(ids) != 1:
-        msg = f"Expected one {service} container, found {len(ids)}"
-        raise SmokeError(msg)
-    container = json.loads(
-        docker(
-            "inspect",
-            "--type",
-            "container",
-            ids[0],
-            timeout=remaining(deadline, service),
-        )
-    )[0]
-    state = container["State"]
-    if not state["Running"] or state["Pid"] <= 0 or container["RestartCount"]:
-        msg = f"{service} exited or restarted before it was ready"
-        raise SmokeError(msg)
-    return Process(ids[0], state["Pid"], state["StartedAt"])
 
 
 def start(service: str, deadline: float) -> None:

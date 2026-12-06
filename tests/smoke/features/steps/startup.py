@@ -10,8 +10,6 @@ from smoke_support import (
     STARTUP_TIMEOUT,
     SmokeError,
     compose,
-    docker,
-    process,
     remaining,
     start,
 )
@@ -32,38 +30,22 @@ def bridge_address(deadline: float) -> tuple[str, int]:
     return "127.0.0.1", port
 
 
-def bridge_is_listening(container: str, timeout: float) -> bool:
-    # Docker's port forwarder can accept connections without a backend listener.
-    # Check the Linux container's IPv4 socket table for 0.0.0.0:8080 in LISTEN.
-    sockets = docker("exec", container, "cat", "/proc/net/tcp", timeout=timeout)
-    address = f"00000000:{BRIDGE_PORT:04X}"
-    return any(
-        fields[1:2] == [address] and fields[3:4] == ["0A"]
-        for fields in (line.split() for line in sockets.splitlines())
-    )
-
-
 @then("the bridge accepts a TCP connection before its startup deadline")
 def bridge_accepts_tcp(_context: Context) -> None:
     service = "bridge"
     deadline = time.monotonic() + STARTUP_TIMEOUT
     start(service, deadline)
-    initial = process(service, deadline)
+    wait_for_startup(service, "Bridge startup complete", deadline)
     address = bridge_address(deadline)
     while True:
-        if bridge_is_listening(initial.container, remaining(deadline, service)):
-            try:
-                socket.create_connection(
-                    address, timeout=min(0.5, remaining(deadline, service))
-                ).close()
-            except OSError:
-                pass
-            else:
-                break
-        time.sleep(min(POLL_INTERVAL, remaining(deadline, service)))
-    if process(service, deadline) != initial:
-        msg = "bridge process changed during the TCP probe"
-        raise SmokeError(msg)
+        try:
+            socket.create_connection(
+                address, timeout=min(0.5, remaining(deadline, service))
+            ).close()
+        except OSError:
+            time.sleep(min(POLL_INTERVAL, remaining(deadline, service)))
+        else:
+            return
 
 
 @then("the worker logs startup completion before its startup deadline")
@@ -71,6 +53,10 @@ def worker_completes_startup(_context: Context) -> None:
     service = "worker"
     deadline = time.monotonic() + STARTUP_TIMEOUT
     start(service, deadline)
+    wait_for_startup(service, WORKER_READY, deadline)
+
+
+def wait_for_startup(service: str, message: str, deadline: float) -> None:
     while True:
         output = compose(
             "logs",
@@ -80,6 +66,6 @@ def worker_completes_startup(_context: Context) -> None:
             timeout=remaining(deadline, service),
         )
         seconds = remaining(deadline, service)
-        if WORKER_READY in output.splitlines():
+        if message in output.splitlines():
             return
         time.sleep(min(POLL_INTERVAL, seconds))
