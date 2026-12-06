@@ -12,8 +12,9 @@ from hypothesis import strategies as st
 
 def test_main_registers_stop_signals_and_waits(
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Register both supported stop signals and block without sending signals."""
+    """Register stop signals and announce readiness before waiting."""
     registrations: list[tuple[signal.Signals, Callable[..., object]]] = []
     calls: list[str] = []
 
@@ -25,6 +26,8 @@ def test_main_registers_stop_signals_and_waits(
 
     class FakeEvent:
         def wait(self) -> None:
+            assert len(registrations) == 2
+            assert capsys.readouterr().out == "Worker startup complete\n"
             calls.append("wait")
 
     monkeypatch.setattr(worker.signal, "signal", fake_signal)

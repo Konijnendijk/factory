@@ -14,7 +14,9 @@ def main() -> None:
     """Stay in the foreground until stopped, without polling or networking."""
     signal.signal(signal.SIGINT, _stop)
     signal.signal(signal.SIGTERM, _stop)
-    Event().wait()
+    stopped = Event()
+    print("Worker startup complete", flush=True)
+    stopped.wait()
 
 
 if __name__ == "__main__":

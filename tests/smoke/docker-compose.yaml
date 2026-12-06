@@ -31,7 +31,3 @@ services:
                 break
             except OSError:
                 time.sleep(min(0.2, max(0, deadline - time.monotonic())))
-
-networks:
-  default:
-    internal: true

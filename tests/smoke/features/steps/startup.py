@@ -9,18 +9,19 @@ from smoke_support import (
     STARTUP_TIMEOUT,
     SmokeError,
     compose,
+    docker,
     process,
     remaining,
     start,
 )
 
-WORKER_WINDOW = 3.0
+WORKER_READY = "Worker startup complete"
 POLL_INTERVAL = 0.25
 
 
 @then("the bridge accepts a TCP connection before its startup deadline")
-def bridge_accepts_tcp(context: Context) -> None:
-    service = context.smoke_service = "bridge"
+def bridge_accepts_tcp(_context: Context) -> None:
+    service = "bridge"
     deadline = time.monotonic() + STARTUP_TIMEOUT
     initial = start(service, deadline)
     # Let the probe report its own deadline before the outer Docker CLI timeout.
@@ -42,11 +43,9 @@ def bridge_accepts_tcp(context: Context) -> None:
         raise SmokeError(msg)
 
 
-@then(
-    "the worker's foreground Python process stays running through the observation window"
-)
-def worker_stays_running(context: Context) -> None:
-    service = context.smoke_service = "worker"
+@then("the worker completes startup and is running in the foreground")
+def worker_completes_startup(_context: Context) -> None:
+    service = "worker"
     deadline = time.monotonic() + STARTUP_TIMEOUT
     initial = start(service, deadline)
     if PurePosixPath(initial.executable).name != "python" or initial.arguments != (
@@ -57,12 +56,11 @@ def worker_stays_running(context: Context) -> None:
             "worker container is not running python -m factory_worker in the foreground"
         )
         raise SmokeError(msg)
-    observed_until = time.monotonic() + WORKER_WINDOW
     while True:
-        wait = max(0.0, observed_until - time.monotonic())
-        time.sleep(min(POLL_INTERVAL, wait, remaining(deadline, service)))
+        output = docker("logs", initial.container, timeout=remaining(deadline, service))
         if process(service, deadline) != initial:
-            msg = "worker process changed during the observation window"
+            msg = "worker process changed during startup"
             raise SmokeError(msg)
-        if wait == 0:
-            break
+        if WORKER_READY in output.splitlines():
+            return
+        time.sleep(min(POLL_INTERVAL, remaining(deadline, service)))

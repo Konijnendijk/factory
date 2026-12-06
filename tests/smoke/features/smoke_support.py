@@ -24,18 +24,18 @@ def docker(*args: str, timeout: float) -> str:
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
-            check=False,
+            check=True,
         )
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or exc.stdout or "").strip()
+        msg = f"docker {' '.join(args)} exited {exc.returncode}: {detail}"
+        raise SmokeError(msg) from exc
     except subprocess.TimeoutExpired as exc:
         msg = f"docker {' '.join(args)} timed out after {timeout:.1f}s"
         raise SmokeError(msg) from exc
     except OSError as exc:
         msg = f"Could not run Docker: {exc}"
         raise SmokeError(msg) from exc
-    if result.returncode:
-        detail = (result.stderr or result.stdout).strip()
-        msg = f"docker {' '.join(args)} exited {result.returncode}: {detail}"
-        raise SmokeError(msg)
     return result.stdout.strip()
 
 
@@ -78,10 +78,7 @@ def process(service: str, deadline: float) -> Process:
     )[0]
     state = container["State"]
     if not state["Running"] or state["Pid"] <= 0 or container["RestartCount"]:
-        msg = (
-            f"{service} exited or restarted: status={state['Status']}, "
-            f"exit={state['ExitCode']}, restarts={container['RestartCount']}"
-        )
+        msg = f"{service} exited or restarted before it was ready"
         raise SmokeError(msg)
     return Process(
         ids[0],

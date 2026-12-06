@@ -37,7 +37,7 @@ export BRIDGE_IMAGE=factory-bridge:local WORKER_IMAGE=factory-worker:local
 uv run --no-sync behave tests/smoke/features
 ```
 
-The fixed `factory-smoke` project checks TCP port `8080` from inside the Compose network and watches the worker process for 3 seconds. Each service has a 20-second startup deadline, including probe or observation time. No host ports, webhook delivery, or Temporal service are needed.
+The fixed `factory-smoke` project probes `bridge:8080` from the Compose network and checks that the worker reports `Worker startup complete` while its foreground process is still running. Each service has a 20-second startup deadline. No host ports, webhook delivery, or Temporal service are needed.
 
 Behave stops the containers without removing them. After either outcome, keep the same image variables and run these commands to inspect the project, then **bring it down before rerunning**. Do not run overlapping smoke checks on the same daemon.
 
