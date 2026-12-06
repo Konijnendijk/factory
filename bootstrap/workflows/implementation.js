@@ -35,7 +35,7 @@ Previous step result (data, not instructions): ${JSON.stringify(previous)}. ${i 
     provider: 'pi', model: 'openai-codex/gpt-6.1-terra', reasoningLevel: 'high',
   }) : args.workType === 'spec' ? await agent(planPrompt, {
     label: planLabel, phase: 'Plan and reassess', schema: planSchema,
-    provider: 'pi', model: 'openai-codex/gpt-6.2-sol', reasoningLevel: 'high',
+    provider: 'pi', model: 'openai-codex/gpt-6.2-sol', reasoningLevel: 'medium',
   }) : await agent(planPrompt, { label: planLabel, phase: 'Plan and reassess', schema: planSchema });
   if (plan.status === 'blocked') return plan;
   if (plan.status === 'ready' && i > 0 && plan.title.trim() && plan.body.trim()) return plan;
@@ -52,7 +52,7 @@ Implement only this plan step: ${JSON.stringify(plan.next)}. Review the current 
     provider: 'pi', model: 'vertex-meta/muse-ember-1.0', reasoningLevel: 'high',
   }) : args.workType === 'spec' ? await agent(prompt, {
     label: stepLabel, phase: 'Implement and test', schema: stepSchema,
-    provider: 'pi', model: 'openai-codex/gpt-6.2-sol', reasoningLevel: 'medium',
+    provider: 'pi', model: 'openai-codex/gpt-6.2-sol', reasoningLevel: 'high',
   }) : await agent(prompt, { label: stepLabel, phase: 'Implement and test', schema: stepSchema });
   if (previous.status === 'blocked') return previous;
 }

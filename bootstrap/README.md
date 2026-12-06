@@ -67,9 +67,11 @@ The poller checks dependencies when finding eligible implementation jobs and aga
 | Work type | Plan and reassess | Implement and test |
 | --- | --- | --- |
 | `task` (including untyped issues) | Pi `openai-codex/gpt-6.1-terra`, high | Pi `vertex-meta/muse-ember-1.0`, high |
-| `spec` | Pi `openai-codex/gpt-6.2-sol`, high | Pi `openai-codex/gpt-6.2-sol`, medium |
+| `spec` | Pi `openai-codex/gpt-6.2-sol`, medium | Pi `openai-codex/gpt-6.2-sol`, high |
 
-PR feedback uses the same model selection and implementation guide as the issue identified by its `factory/issue-N` branch. Without a source issue, feedback uses task models and the default guide. Explicit issue types other than `task` and `spec`, refinement, and spec-to-issues inherit the origin thread's model selection.
+PR feedback uses the same model selection and implementation guide as the issue identified by its `factory/issue-N` branch. Without a source issue, feedback uses task models and the default guide.
+
+Spec-to-issues uses Pi `openai-codex/gpt-6.2-sol` with medium reasoning. Refinement and explicitly typed work other than `task` or `spec` inherit the origin thread's model selection.
 
 ## Polling and recovery
 

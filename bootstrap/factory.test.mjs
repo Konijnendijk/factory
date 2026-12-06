@@ -630,7 +630,7 @@ test('spec drafting fails closed instead of publishing a partial batch', async (
   const args = { task };
   const empty = { issues: [], error: '' };
   assert.deepEqual(await run('spec-to-issues', { args, agent: (_prompt, options) => {
-    assert.deepEqual(modelOptions(options), {});
+    assert.deepEqual(modelOptions(options), { provider: 'pi', model: 'openai-codex/gpt-6.2-sol', reasoningLevel: 'medium' });
     return empty;
   } }), empty);
   const partial = { issues: [{ title: 'Partial', body: 'Incomplete' }], error: 'Too many issues' };
@@ -643,8 +643,8 @@ const planReady = { status: 'ready', next: '', summary: 'CI passed', title: 'Fix
 for (const [workType, planner, implementer] of [
   ['task', { provider: 'pi', model: 'openai-codex/gpt-6.1-terra', reasoningLevel: 'high' },
     { provider: 'pi', model: 'vertex-meta/muse-ember-1.0', reasoningLevel: 'high' }],
-  ['spec', { provider: 'pi', model: 'openai-codex/gpt-6.2-sol', reasoningLevel: 'high' },
-    { provider: 'pi', model: 'openai-codex/gpt-6.2-sol', reasoningLevel: 'medium' }],
+  ['spec', { provider: 'pi', model: 'openai-codex/gpt-6.2-sol', reasoningLevel: 'medium' },
+    { provider: 'pi', model: 'openai-codex/gpt-6.2-sol', reasoningLevel: 'high' }],
   [undefined, {}, {}],
 ]) {
   for (const flow of ['implementation', 'pr-comments']) test(`${flow} reassesses a failed check with ${workType ?? 'inherited'} models`, async () => {
