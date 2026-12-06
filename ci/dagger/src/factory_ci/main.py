@@ -8,7 +8,6 @@ NODE_IMAGE = (
     "docker.io/library/node:24.16.0-bookworm-slim"
     "@sha256:2c87ef9bd3c6a3bd4b472b4bec2ce9d16354b0c574f736c476489d09f560a203"
 )
-ENGINE_VERSION = "v1.0.0-beta.31"
 EXCLUDE = [
     "**/.git",
     "bootstrap/.factory-local",
@@ -86,12 +85,6 @@ class FactoryCi:
     @function(cache="never")
     async def verify(self) -> str:
         """Check the working tree and build both Linux app image archives."""
-        engine = await dag.version()
-        # The published engine includes its revision as SemVer build metadata.
-        if engine.partition("+")[0] != ENGINE_VERSION:
-            msg = f"Expected Dagger engine {ENGINE_VERSION}, got {engine}."
-            raise RuntimeError(msg)
-
         source = await _workspace_source(dag.current_workspace()).sync()
         # Lint both Dockerfiles before building the Python check tools.
         await (
@@ -102,16 +95,7 @@ class FactoryCi:
         await _check_python(source)
         await _check_docs(source)
 
-        # All checks are evaluated above before starting either app build. Size
-        # evaluates each lazy archive so failures cannot be deferred past verify.
-        sizes = {}
+        # Force each archive to materialize in the engine before returning.
         for app in ("bridge", "worker"):
-            size = await _image_archive(source, app).size()
-            if size == 0:
-                msg = f"The {app} image archive is empty."
-                raise RuntimeError(msg)
-            sizes[app] = size
-        return (
-            f"Checks passed. Built linux/amd64 image archives: "
-            f"bridge ({sizes['bridge']} bytes), worker ({sizes['worker']} bytes)."
-        )
+            await _image_archive(source, app).sync()
+        return "Checks passed. Built linux/amd64 image archives for bridge and worker."

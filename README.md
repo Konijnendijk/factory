@@ -14,7 +14,9 @@ dagger call verify
 
 Install the [Dagger v1.0.0-beta.31 CLI](https://docs.dagger.io/getting-started/install/). Select the archive for your platform and verify its SHA-256 against the [published beta.31 checksums](https://dl.dagger.io/dagger/releases/1.0.0-beta.31/checksums.txt). On Windows, install the [Linux amd64 archive](https://dl.dagger.io/dagger/releases/1.0.0-beta.31/dagger_v1.0.0-beta.31_linux_amd64.tar.gz) in WSL 2 and enable Docker Desktop integration for that distro.
 
-Run `dagger version` to confirm the CLI version, and make sure Docker is running with a Linux amd64 engine. The CLI starts the matching Dagger engine; `verify` rejects a different Dagger release. The [workspace manifest](dagger.toml) selects the main module for root invocation without `-m`. Run only from trusted checkouts; a first run needs network access to fetch images and locked packages.
+Run `dagger version` to confirm the CLI version, and make sure Docker is running with a Linux amd64 engine. By default, the CLI starts the matching Dagger engine. Dagger uses `engineVersion` in the [module manifest](ci/dagger/dagger-module.toml) to check compatibility when loading the module.
+
+The [workspace manifest](dagger.toml) selects the main module for root invocation without `-m`. Run only from trusted checkouts; a first run needs network access to fetch images and locked packages.
 
 After changing the Dagger module, run `dagger generate -y` from the root with the pinned CLI. Commit any changes to the generated Python SDK and client, the module's [`uv.lock`](ci/dagger/uv.lock), and the workspace [`dagger.lock`](dagger.lock).
 
