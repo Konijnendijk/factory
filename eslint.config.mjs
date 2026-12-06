@@ -5,7 +5,12 @@ import { defineConfig, globalIgnores, includeIgnoreFile } from "eslint/config";
 
 export default defineConfig([
   includeIgnoreFile(fileURLToPath(new URL(".gitignore", import.meta.url))),
-  globalIgnores(["**/node_modules/", "bootstrap/.factory-local/"]),
+  globalIgnores([
+    "**/node_modules/",
+    "bootstrap/.factory-local/",
+    "ci/dagger/sdk/",
+    "ci/dagger/clients/core/",
+  ]),
   {
     files: ["**/*.json"],
     plugins: { json },

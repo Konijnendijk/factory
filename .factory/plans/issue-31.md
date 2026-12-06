@@ -42,3 +42,40 @@ Use the existing uv workspace, app Dockerfiles, ESLint invocation, unit tests, a
 ## Documentation and knowledge base
 
 The developer instructions are in `README.md`. The smoke stage (#32), Factory cutover (#33), and indexed testing guide (#34) remain separate.
+
+## PR #49 feedback: Dagger 1.0 migration
+
+### Goal and constraints
+
+Address the [triggering Conversation comment](https://github.com/Konijnendijk/factory/pull/49#issuecomment-7454004090): pin the CLI and engine to `v1.0.0-beta.31`, use reusable Dagger modules where they fit, and reduce duplicated image pins and Docker context ignore rules. Preserve the no-argument `dagger call verify` entry point, pre-import filtering, locked checks, and check-before-build ordering. Keep both standalone Dockerfile builds, their per-app source boundaries, and in-engine archive materialization. Do not change Factory's configured check or add the Compose stage.
+
+### Remaining feedback steps
+
+1. [x] **Migrate the workspace to beta.31 without changing check behavior.** Use the [versioned CLI distribution and checksums](https://dl.dagger.io/dagger/releases/1.0.0-beta.31/checksums.txt) and follow the [Dagger migration guide](https://docs.dagger.io/migrate-to-v1/). Replace `dagger.json` with the workspace and module manifests, wire the main module for root invocation without `-m`, and regenerate the Python bindings and SDK lock with the pinned CLI. Commit the generated files and Dagger lock as applicable. Update the engine pin and README. On the supported WSL 2 and Docker Desktop setup, confirm the CLI and engine versions and run the existing `verify` pipeline to establish the migration baseline. Do not introduce optional runner modules or refactor the Dockerfiles in this step.
+2. [ ] **Replace generic runner code with compatible pinned modules.** Evaluate modules such as the [Dagger pytest module](https://dagger.io/learn/pytest-dagger/) against beta.31. Adopt a module only if it can consume the prefiltered current-tree snapshot, use the digest-pinned tool environment and committed dependency locks, and propagate errors before builds. Keep repository-specific commands and orchestration where modules cannot preserve these behaviors. Record the modules adopted and why any candidate was rejected.
+3. [ ] **Reduce duplicated pins and Docker context rules.** Prefer an existing, canonical image reference shared by checks and builds when practical. Keep digest pins and preserve root-context `docker build -f` and Hadolint for both app Dockerfiles. The app ignore files share the manifest and cache rules but admit different app source trees. Reduce duplication only if both Docker and pinned Dagger still enforce the intended per-app build input. Docker context ignores do not replace Git-ignore handling or the pre-import state/cache exclusions. Document any duplication that must remain to preserve those boundaries or avoid a host launcher.
+4. [ ] **Reverify the final pipeline and update developer instructions.** Update `README.md` with the beta setup and any changed pin or filter locations. No new knowledge-base entry is needed for this feedback; #34 remains separate.
+
+### Feedback verification
+
+| Check | Level | Expected result |
+| --- | --- | --- |
+| Version pin and workspace migration | Dagger integration | Confirm the CLI and engine both report beta.31. The root command discovers the main module without `-m` or a legacy manifest. Generation is repeatable with the pinned SDK and workspace inputs. |
+| Filtering, ordering, and failures | Dagger and container integration | Rerun the original verification cases on beta.31. First inspect the imported source in an ordinary checkout and a linked worktree. Unstaged and non-ignored untracked dot-directory files must enter the check; Git metadata, Factory local state, dependency and cache directories, and a nested Git-ignored file must not. Confirm a clean run, unchanged uv/npm locks, and nonzero exits with no app builds for bad locks, lint or test failures, and import or engine failures. Confirm a lint-clean build failure still returns nonzero. |
+| Shared pins and Docker contexts | Static and build integration | Review the effective image digests and context rules. Build both app Dockerfiles with the documented Docker commands and through Dagger. Verify each build keeps the required manifests and excludes the other app's sources and generated files from its context. Verify the Dagger run produces two nonempty Linux amd64 archives without host export or publishing. |
+| Configured local CI | Bootstrap regression | Run the exact task launcher from the control workspace. The Node suite must pass and Factory's check must remain unchanged. The Node suite does not verify the Dagger migration. |
+
+### Feedback baseline evidence
+
+- The feedback checkout started clean at `987a86f`, matching `task.start`. There are no commits since that SHA. The branch contains the original implementation (`13748b5`) and its verification record (`987a86f`). The original Dagger results above apply to v0.21.12, not beta.31.
+- The current `dagger.json`, engine guard, and README still pin v0.21.12. The handwritten module duplicates the Python and uv image references from both app Dockerfiles. The two Dockerfile-specific ignore files differ only in which app's `src` they include; neither serves as the Dagger pre-import filter.
+- The planner ran the exact configured local CI launcher for this feedback task. All 170 bootstrap tests passed, with no failures or skips. The PR range passed `git diff --check`, and `.factory/config.json` has no PR diff.
+- Docker client and server reported 29.1.3, the server reported `linux/amd64`, and Debian WSL is available. The [Dagger install documentation](https://docs.dagger.io/getting-started/install/) identifies beta.31, and the published checksums list its Linux amd64 archive. The planner did not run beta.31.
+
+### Step 1 results
+
+- Verified the published Linux amd64 CLI archive against the official SHA-256 list. On Debian WSL 2 with Docker Desktop 29.1.3, the CLI reported `v1.0.0-beta.31` and the engine reported `v1.0.0-beta.31+04ffbcb4`. The engine guard compares the release version, ignoring SemVer build metadata.
+- The CLI's migration preview kept the module manifest at the root, where its SDK generation scope targeted the app dependency workspace. Moved the module manifest and SDK scope to `ci/dagger` and set that module as the workspace main. `dagger generate -y` regenerated the SDK, core client, and module `uv.lock`. Repeating generation with `--require-load` left the artifacts and `dagger.lock` unchanged.
+- The old `workspace` function argument conflicted with the CLI's `--workspace` flag. `verify` now gets the current workspace from the API and disables function-result caching so later calls read working-tree edits. The pipeline and standalone ESLint both exclude the generated SDK and client. Check commands keep Dagger-in-Dagger disabled.
+- From the root, `dagger call verify` passed the locked installs, static checks (including Hadolint), and all four unit examples before the app builds. It materialized both Linux amd64 archives in Dagger: bridge 45,432,832 bytes and worker 45,432,832 bytes. The app `uv.lock` and `package-lock.json` hashes did not change. Standalone `npm run lint:docs` also passed.
+- An untracked malformed JSON file in a dot directory made a subsequent invocation fail before either app build. After removing that file, equivalent files under a nested Git ignore rule and `node_modules` did not stop verification. The broader linked-worktree and failure-case retest remains for final pipeline verification. Runner modules and Docker deduplication are still deferred.
