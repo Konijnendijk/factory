@@ -30,6 +30,24 @@ docker build -f apps/bridge/Dockerfile -t factory-bridge:local .
 docker build -f apps/worker/Dockerfile -t factory-worker:local .
 ```
 
+After building both images and installing the locked Python tools, run the standalone smoke checks from the repository root with Docker Compose available. Set `BRIDGE_IMAGE` and `WORKER_IMAGE` to tags already present on the selected Docker daemon:
+
+```sh
+export BRIDGE_IMAGE=factory-bridge:local WORKER_IMAGE=factory-worker:local
+uv run --no-sync behave tests/smoke/features
+```
+
+The fixed `factory-smoke` project checks TCP port `8080` from inside the Compose network and watches the worker process for 3 seconds. Each service has a 20-second startup deadline, including probe or observation time. No host ports, webhook delivery, or Temporal service are needed.
+
+Behave stops the containers without removing them. After either outcome, keep the same image variables and run these commands to inspect the project, then **bring it down before rerunning**. Do not run overlapping smoke checks on the same daemon.
+
+```sh
+cd tests/smoke
+docker compose --project-name factory-smoke ps --all
+docker compose --project-name factory-smoke logs
+docker compose --project-name factory-smoke down
+```
+
 ## Run
 
 Follow the [BB workflow bootstrap setup and run instructions](bootstrap/README.md#setup).
