@@ -13,7 +13,11 @@ Apply [PR #50 review 6209717816](https://github.com/Konijnendijk/factory/pull/50
 
 ## Verification
 
-- **Baseline:** The checkout was clean at `a4759d0`, the task start commit, with no newer commits. That commit already adds the worker marker and stop-only cleanup. It still uses a one-shot bridge probe, checks worker process identity, and formats Docker failure detail manually. The exact configured local CI passed all 170 bootstrap tests, and `git diff --check` passed for the existing PR range. Prior plan evidence records passing Docker smoke checks, failure cases, and Python checks for the old behavior only; this planning run did not rerun them.
-- **Focused checks:** Mocked checks passed for loopback port parsing and invalid mappings, IPv4 listener detection, deadline-bounded retries and socket close, and Docker failure chaining with captured streams. All four Python unit tests, Ruff lint and format, mypy, Import Linter, and ESLint passed.
-- **Compose smoke (AC2–AC3):** Both scenarios passed on Docker Desktop against images built from this checkout. Only the bridge had a loopback port binding. No probe container was created. Disposable fixtures failed at the 20-second deadline when the bridge did not listen or the worker exited with only near-matches for the marker. The worker fixture that logged the exact line and exited with code 23 passed in under a second. Behave stopped and retained the containers on pass and failure. Manual `docker compose down` removed them between runs. No new scenarios were added.
-- **Final check:** Run the configured Node bootstrap CI after committing this step. The configured Node suite does not replace the Docker smoke checks.
+- **Review:** Implementation commit `7d2c5e0` addresses all six inline comments in the selected review. It builds on task start `a4759d0`, which already added the worker marker and stop-only cleanup.
+- **Implementation checks:** Mocked checks covered loopback port parsing and invalid mappings, IPv4 listener detection, deadline-bounded retries and socket close, and Docker error chaining. Docker Desktop fixtures confirmed that a worker emitting only near-matches fails at the deadline, while a worker logging the exact line and exiting with code 23 passes. Only the bridge published a loopback port, and Compose created no probe container.
+- **Final Compose verification (AC2–AC3):** Both Behave scenarios passed on Docker Desktop against the existing local review images. A bridge with no listener and a worker that exited without logging readiness each returned nonzero at the 20-second deadline. Behave stopped and retained the test containers on success and failure. Manual `docker compose down` removed them between runs.
+- **Final local checks:** The configured local CI passed all 170 Node bootstrap tests against `7d2c5e0`. All four Python unit tests, Ruff lint and format, mypy, and Import Linter passed on the same checkout. The configured Node suite does not replace the Docker smoke checks.
+
+## Remaining work
+
+No implementation work remains for this review. Dagger integration and automated post-stop log collection remain in #32.
