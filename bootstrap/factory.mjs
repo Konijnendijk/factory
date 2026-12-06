@@ -68,6 +68,8 @@ export function prepare(gh, cfg, login, job, { atomicJSON, git, mkdtempSync } = 
   const { flow, number, key } = job;
   const task = { flow, number, repo: cfg.repo, guidance: cfg.guidance, maxSteps: cfg.maxSteps };
   const workflowArgs = { maxSteps: cfg.maxSteps };
+  let sourceIssueNumber;
+  let sourceIssue;
   if (job.commentId) {
     const pr = gh.pr(number);
     // REST pull detail may not include labels on every API version.
@@ -84,6 +86,8 @@ export function prepare(gh, cfg, login, job, { atomicJSON, git, mkdtempSync } = 
       if (pr.head.repo?.full_name?.toLowerCase() !== cfg.repo.toLowerCase() || pr.head.ref === pr.base.ref || pr.head.ref === cfg.defaultBranch) {
         throw new Error('Cannot automate feedback on a fork, base branch, or default branch');
       }
+      sourceIssueNumber = /^factory\/issue-([1-9]\d*)$/.exec(pr.head.ref)?.[1];
+      if (sourceIssueNumber) sourceIssue = gh.findIssue(sourceIssueNumber);
       const note = 'Factory is handling this feedback.';
       const status = gh.statusComment(number, login, key, note);
       job.statusCommentId = status.id;
@@ -104,17 +108,18 @@ export function prepare(gh, cfg, login, job, { atomicJSON, git, mkdtempSync } = 
     if (issue.updated_at !== job.revision || issueFlow(issue) !== flow) return null;
     if (flow === 'refinement' ? gh.linkedPR(number, gh.allPRs()) : gh.linkedPR(number)) return null;
     if (flow === 'implementation' && checkImplementationDependencies(gh, issue, true) !== 'ready') return deferImplementation;
-    task.issue = issue;
+    task.issue = sourceIssue = issue;
     task.conversation = gh.comments(number);
   }
   const dir = mkdtempSync(join(local, 'jobs', `${hash(key)}-`));
   if (flow === 'implementation' || flow === 'pr-comments') {
     const feedback = flow === 'pr-comments';
-    const issueLabels = [...labels(task.issue ?? {})];
-    const type = (task.issue?.type?.name ?? issueLabels.find((label) => /^type:/i.test(label))?.slice(5).trim() ??
+    const issueLabels = [...labels(sourceIssue ?? {})];
+    const type = (sourceIssue?.type?.name ?? issueLabels.find((label) => /^type:/i.test(label))?.slice(5).trim() ??
       issueLabels.find((label) => label.toLowerCase() !== 'default' && Object.hasOwn(cfg.guidance.implementation, label.toLowerCase())))?.toLowerCase();
     task.implementationGuide = cfg.guidance.implementation[type ?? 'default'] ?? cfg.guidance.implementation.default;
-    if (!feedback && (type === undefined || type === 'task')) workflowArgs.useTaskModel = true;
+    if (type === undefined || type === 'task') workflowArgs.workType = 'task';
+    else if (type === 'spec') workflowArgs.workType = 'spec';
     task.base = feedback ? task.pr.base.ref : cfg.defaultBranch;
     task.branch = feedback ? task.pr.head.ref : issueBranch(number);
     const startBranch = feedback ? task.branch : task.base;
@@ -128,8 +133,7 @@ export function prepare(gh, cfg, login, job, { atomicJSON, git, mkdtempSync } = 
       git(root, 'check-ref-format', `refs/heads/${task.base}`);
       githubGit(git, checkout, 'fetch', '--no-tags', remoteURL(cfg), `refs/heads/${task.base}:refs/remotes/origin/${task.base}`);
     } else git(checkout, 'switch', '-c', task.branch);
-    const previousPlan = /^factory\/issue-(\d+)$/.exec(task.branch)?.[1];
-    task.planFile = `.factory/plans/${!feedback ? `issue-${number}` : previousPlan ? `issue-${previousPlan}` : `pr-${number}`}.md`;
+    task.planFile = `.factory/plans/${!feedback ? `issue-${number}` : sourceIssueNumber ? `issue-${sourceIssueNumber}` : `pr-${number}`}.md`;
     task.checks = cfg.checks;
   }
   const path = join(dir, 'task.json');

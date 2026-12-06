@@ -47,6 +47,15 @@ export function github(repo, request = ghJSON) {
     return connections.flatMap(({ nodes }) => nodes);
   };
   const issue = (number) => api(`issues/${number}`);
+  const findIssue = (number) => {
+    try {
+      const item = issue(number);
+      return item.pull_request ? null : item;
+    } catch (error) {
+      if (isNotFound(error)) return null;
+      throw error;
+    }
+  };
   const pr = (number) => api(`pulls/${number}`);
   const openDependencies = (body) => parseDependencies(body, repo).flatMap(({ number, pullOnly }) => {
     // The issues endpoint covers the shared issue/PR number space and reports open/closed for both.
@@ -99,7 +108,7 @@ export function github(repo, request = ghJSON) {
     const body = `${text}\n\n${tag}`;
     return existing ?? write('POST', `issues/${number}/comments`, { body });
   };
-  return { api, pages, issue, pr, openDependencies, linkedPR, openPRs, allPRs, comments, getComment, getCommandMessage, canCommand, statusComment, editComment, addLabel, write };
+  return { api, pages, issue, findIssue, pr, openDependencies, linkedPR, openPRs, allPRs, comments, getComment, getCommandMessage, canCommand, statusComment, editComment, addLabel, write };
 }
 
 export const issueBranch = (number) => `factory/issue-${number}`;

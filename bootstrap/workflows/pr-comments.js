@@ -4,7 +4,7 @@ export const meta = {
   phases: [{ title: 'Plan and reassess' }, { title: 'Implement and test' }],
   inputSchema: {
     type: 'object', required: ['task', 'maxSteps'], additionalProperties: false,
-    properties: { task: { type: 'string' }, maxSteps: { type: 'integer', minimum: 1, maximum: 12 } },
+    properties: { task: { type: 'string' }, maxSteps: { type: 'integer', minimum: 1, maximum: 12 }, workType: { enum: ['task', 'spec'] } },
   },
 };
 
