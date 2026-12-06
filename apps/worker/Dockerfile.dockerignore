@@ -3,9 +3,9 @@
 !.uv-version
 !pyproject.toml
 !uv.lock
-!apps/
-!apps/**/
-!apps/**/pyproject.toml
+# List files explicitly: negating a parent directory also admits its contents.
+!apps/bridge/pyproject.toml
+!apps/worker/pyproject.toml
 !apps/worker/src/**
 **/__pycache__/
 **/*.py[cod]

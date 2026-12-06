@@ -4,14 +4,6 @@ import dagger
 from dagger import dag, function, object_type
 
 PLATFORM = dagger.Platform("linux/amd64")
-PYTHON_IMAGE = (
-    "docker.io/library/python:3.15.2-slim-bookworm"
-    "@sha256:498829c717b1e59fc42f0e7865eafe4e04ca0f70a3769d4ae70ba218df54507c"
-)
-UV_IMAGE = (
-    "ghcr.io/astral-sh/uv:0.13.12"
-    "@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb"
-)
 NODE_IMAGE = (
     "docker.io/library/node:24.16.0-bookworm-slim"
     "@sha256:2c87ef9bd3c6a3bd4b472b4bec2ce9d16354b0c574f736c476489d09f560a203"
@@ -40,21 +32,16 @@ def _workspace_source(workspace: dagger.Workspace) -> dagger.Directory:
     return workspace.directory("/", gitignore=True, exclude=EXCLUDE)
 
 
-def _runner(image: str, source: dagger.Directory) -> dagger.Container:
-    return (
-        dag.container(platform=PLATFORM)
-        .from_(image)
-        .with_directory("/workspace", source)
-        .with_workdir("/workspace")
-    )
+def _runner(base: dagger.Container, source: dagger.Directory) -> dagger.Container:
+    return base.with_directory("/workspace", source).with_workdir("/workspace")
 
 
 async def _check_python(source: dagger.Directory) -> None:
-    uv = dag.container(platform=PLATFORM).from_(UV_IMAGE).file("/uv")
+    tools = source.docker_build(
+        dockerfile="apps/bridge/Dockerfile", platform=PLATFORM, target="python-tools"
+    )
     runner = (
-        _runner(PYTHON_IMAGE, source)
-        .with_file("/usr/local/bin/uv", uv)
-        .with_env_variable("UV_PYTHON_DOWNLOADS", "never")
+        _runner(tools, source)
         .with_env_variable("UV_LINK_MODE", "copy")
         .with_mounted_cache("/root/.cache/uv", dag.cache_volume("factory-ci-uv"))
         .with_exec(
@@ -76,7 +63,7 @@ async def _check_python(source: dagger.Directory) -> None:
 
 async def _check_docs(source: dagger.Directory) -> None:
     await (
-        _runner(NODE_IMAGE, source)
+        _runner(dag.container(platform=PLATFORM).from_(NODE_IMAGE), source)
         .with_mounted_cache("/root/.npm", dag.cache_volume("factory-ci-npm"))
         .with_exec(["test", "-f", "package-lock.json"], disable_dagger_in_dagger=True)
         .with_exec(
@@ -106,13 +93,14 @@ class FactoryCi:
             raise RuntimeError(msg)
 
         source = await _workspace_source(dag.current_workspace()).sync()
-        await _check_python(source)
-        await _check_docs(source)
+        # Lint both Dockerfiles before building the Python check tools.
         await (
             source.docker_build(dockerfile="ci/hadolint/Dockerfile", platform=PLATFORM)
             .with_exec([], disable_dagger_in_dagger=True)
             .sync()
         )
+        await _check_python(source)
+        await _check_docs(source)
 
         # All checks are evaluated above before starting either app build. Size
         # evaluates each lazy archive so failures cannot be deferred past verify.
