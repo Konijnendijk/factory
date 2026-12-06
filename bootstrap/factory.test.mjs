@@ -292,7 +292,7 @@ function commentJobFixture(flow, source, grouped) {
   const feedback = flow === 'pr-comments';
   const login = 'maintainer';
   const cfg = { repo: 'example/example', bot: login, defaultBranch: 'main', maxSteps: 1,
-    guidance: { implementation: { default: '.factory/guidance/task.md' } }, checks: [['fake-ci']] };
+    guidance: { implementation: { default: '.factory/guidance/task.md', spec: '.factory/guidance/spec.md' } }, checks: [['fake-ci']] };
   const summary = source === 'review-summary';
   const review = { id: 101, state: 'COMMENTED', submitted_at: '2026-01-01T12:01:00Z' };
   const commentId = summary ? review.id : 21;
@@ -303,6 +303,8 @@ function commentJobFixture(flow, source, grouped) {
   const pull = { number: job.number, state: feedback ? 'open' : 'closed', changed_files: 1,
     head: { ref: 'topic', sha: start, repo: { full_name: cfg.repo } }, base: { ref: 'main' } };
   const snapshot = { labels: tags('factory-managed') }; // Labels come from the issue, not the pull detail.
+  const sourceIssue = { state: 'closed', labels: tags('type:spec') };
+  const sourceIssuePath = `repos/${cfg.repo}/issues/12`;
   const base = `repos/${cfg.repo}`;
   const pullURL = `https://api.github.com/${base}/pulls/${job.number}`;
   const text = feedback ? '/factory fix the typo' : '/factory spec-to-issues please';
@@ -336,6 +338,7 @@ function commentJobFixture(flow, source, grouped) {
     switch (args.join(' ')) {
       case `api ${base}/pulls/3`: return structuredClone(pull);
       case `api ${base}/issues/3`: return structuredClone(snapshot);
+      case `api ${sourceIssuePath}`: return structuredClone(sourceIssue);
       case `api ${commandPath}`: return structuredClone(command);
       case `api ${reviewPath}`: return structuredClone(review);
       case `api --paginate --slurp ${reviewListPath}`: return [[structuredClone(review)]];
@@ -375,7 +378,7 @@ function commentJobFixture(flow, source, grouped) {
   };
   return {
     job, command, review, inline, pull, snapshot, start, head, draft, changes, requests, commandPath, reviewPath, permissionPath, filesPath,
-    reviewListPath, reviewCommentsPath, commentsPathForReview, conversationPath, pageOverrides,
+    reviewListPath, reviewCommentsPath, commentsPathForReview, conversationPath, pageOverrides, sourceIssue, sourceIssuePath,
     remove: (path) => missing.add(path),
     revokePermission: () => { permission = 'read'; },
     prepare: () => prepare(gh, cfg, login, job, effects),
@@ -423,7 +426,7 @@ for (const flow of ['pr-comments', 'spec-to-issues']) {
         const f = fixture();
         const args = f.prepare();
         assert.match(args.task, /^bootstrap\/\.factory-local\/jobs\/[^/]+\/task\.json$/);
-        assert.deepEqual(args, { task: args.task, maxSteps: 1 });
+        assert.deepEqual(args, { task: args.task, maxSteps: 1, ...(feedback ? { workType: 'task' } : {}) });
         assertSelection(f, feedback);
         const saved = f.changes.find(([effect]) => effect === 'save task')?.[1];
         assert.deepEqual(saved?.comment, f.command);
@@ -587,6 +590,23 @@ test('does not prepare grouped feedback with an incomplete selected review snaps
   }
 });
 
+test('PR feedback resolves models and guidance from the source issue, not PR labels', () => {
+  const f = commentJobFixture('pr-comments', 'issue', false);
+  f.pull.head.ref = 'factory/issue-12';
+  f.snapshot.labels = tags('factory-managed', 'type:task');
+  assert.equal(f.prepare().workType, 'spec');
+  const saved = f.changes.find(([effect]) => effect === 'save task')[1];
+  assert.equal(saved.implementationGuide, '.factory/guidance/spec.md');
+  assert.equal(saved.planFile, '.factory/plans/issue-12.md');
+});
+
+test('PR feedback falls back to task models when the source issue is missing', () => {
+  const f = commentJobFixture('pr-comments', 'issue', false);
+  f.pull.head.ref = 'factory/issue-12';
+  f.remove(f.sourceIssuePath);
+  assert.equal(f.prepare().workType, 'task');
+});
+
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const task = 'bootstrap/.factory-local/jobs/0123456789abcdef-AbCdEf/task.json';
 const run = (name, globals) => {
@@ -620,22 +640,29 @@ test('spec drafting fails closed instead of publishing a partial batch', async (
 const planStep = { status: 'step', next: 'Fix the test', summary: 'Remaining', title: '', body: '' };
 const planReady = { status: 'ready', next: '', summary: 'CI passed', title: 'Fix the test', body: 'Tested locally' };
 
-for (const useTaskModel of [undefined, true]) {
-  test(`implementation reassesses a failed check with the ${useTaskModel ? 'task model override' : 'inherited model'}`, async () => {
+for (const [workType, planner, implementer] of [
+  ['task', { provider: 'pi', model: 'openai-codex/gpt-6.1-terra', reasoningLevel: 'high' },
+    { provider: 'pi', model: 'vertex-meta/muse-ember-1.0', reasoningLevel: 'high' }],
+  ['spec', { provider: 'pi', model: 'openai-codex/gpt-6.2-sol', reasoningLevel: 'high' },
+    { provider: 'pi', model: 'openai-codex/gpt-6.2-sol', reasoningLevel: 'medium' }],
+  [undefined, {}, {}],
+]) {
+  for (const flow of ['implementation', 'pr-comments']) test(`${flow} reassesses a failed check with ${workType ?? 'inherited'} models`, async () => {
     const outputs = [planStep, { status: 'fail', summary: 'Test failed' }, planStep, { status: 'pass', summary: 'Test passed' }, planReady];
     const phases = [];
-    const result = await run('implementation', {
-      args: useTaskModel ? { task, maxSteps: 2, useTaskModel } : { task, maxSteps: 2 },
+    const args = { task, maxSteps: 2, ...(workType ? { workType } : {}) };
+    const globals = {
+      args,
       agent: (prompt, options) => {
         phases.push(options.phase);
-        assert.deepEqual(modelOptions(options), useTaskModel && options.phase === 'Implement and test'
-          ? { provider: 'pi', model: 'openai-codex/gpt-6-luna', reasoningLevel: 'high' } : {});
+        assert.deepEqual(modelOptions(options), options.phase === 'Implement and test' ? implementer : planner);
         assert.match(prompt, /node bootstrap\/local-ci/);
         if (phases.length === 3) assert.match(prompt, /Test failed/);
         return outputs.shift();
       },
       log: assert.fail,
-    });
+    };
+    const result = await run(flow, { ...globals, workflow: (_ref, childArgs) => run('implementation', { ...globals, args: childArgs }) });
     assert.deepEqual(result, planReady);
     assert.deepEqual(phases, ['Plan and reassess', 'Implement and test', 'Plan and reassess', 'Implement and test', 'Plan and reassess']);
   });
@@ -920,17 +947,17 @@ function offlinePoll(t, gh, implementation = { default: 'task.md' }) {
   return { state, runs, dispatches, clones, dirs, run, next };
 }
 
-test('implementation dispatch opts in only for task and untyped issues, independently of guide fallback', async (t) => {
+test('implementation dispatch routes task, spec and untyped issues independently of guide fallback', async (t) => {
   const guides = { default: 'default.md', task: 'task.md', spec: 'spec.md' };
-  for (const [name, type, extraLabels, guide, optIn] of [
-    ['GitHub task type wins over a type label', 'TaSk', ['type:spec'], 'task', true],
-    ['task type label wins over a mapped label', null, ['TYPE: Task ', 'spec'], 'task', true],
-    ['mapped task label', null, ['TASK'], 'task', true],
-    ['untyped issue', null, ['default', 'unrelated'], 'default', true],
-    ['GitHub spec type wins over task labels', 'SPEC', ['type:task', 'task'], 'spec', false],
-    ['unknown GitHub type falls back to the default guide', 'bug', [], 'default', false],
-    ['unknown type label wins over a mapped task label', null, ['type:bug', 'task'], 'default', false],
-    ['explicit default type is not untyped', null, ['type:default'], 'default', false],
+  for (const [name, type, extraLabels, guide, workType] of [
+    ['GitHub task type wins over a type label', 'TaSk', ['type:spec'], 'task', 'task'],
+    ['task type label wins over a mapped label', null, ['TYPE: Task ', 'spec'], 'task', 'task'],
+    ['mapped task label', null, ['TASK'], 'task', 'task'],
+    ['untyped issue', null, ['default', 'unrelated'], 'default', 'task'],
+    ['GitHub spec type wins over task labels', 'SPEC', ['type:task', 'task'], 'spec', 'spec'],
+    ['unknown GitHub type falls back to the default guide', 'bug', [], 'default', undefined],
+    ['unknown type label wins over a mapped task label', null, ['type:bug', 'task'], 'default', undefined],
+    ['explicit default type is not untyped', null, ['type:default'], 'default', undefined],
   ]) {
     await t.test(name, (t) => {
       const item = { ...snapshot(1, ready), type: type ? { name: type } : null, labels: [...ready.labels, ...tags(...extraLabels)] };
@@ -939,7 +966,7 @@ test('implementation dispatch opts in only for task and untyped issues, independ
       f.run();
       const taskPath = f.state.jobs[implementationKey(item)]?.task;
       assert.match(taskPath, /^bootstrap\/\.factory-local\/jobs\/[^/]+\/task\.json$/);
-      assert.deepEqual(f.dispatches, [{ task: taskPath, maxSteps: 6, ...(optIn ? { useTaskModel: true } : {}) }]);
+      assert.deepEqual(f.dispatches, [{ task: taskPath, maxSteps: 6, ...(workType ? { workType } : {}) }]);
       assert.deepEqual(f.runs.map(({ implementationGuide }) => implementationGuide), [guides[guide]]);
       assert.deepEqual(writes, []);
     });

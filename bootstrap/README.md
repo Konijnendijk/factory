@@ -44,7 +44,7 @@ The poller checks dependencies when finding eligible implementation jobs and aga
 
 ## Setup
 
-1. Use a **dedicated, persistent BB thread** in a control checkout that contains `bootstrap/`. Enable the plugin with `bb plugin enable workflows` if needed. Workers inherit the origin thread's provider, model, and permissions; they need shell/file access to that checkout. Install Node.js 20+, Git, and `gh` on the host (also Git Bash on Windows), and configure Git commit identity.
+1. Use a **dedicated, persistent BB thread** in a control checkout that contains `bootstrap/`. Enable the plugin with `bb plugin enable workflows` if needed. Workers inherit the origin thread's permissions and need shell/file access to that checkout. See [Worker models](#worker-models) for model selection. Install Node.js 20+, Git, and `gh` on the host (also Git Bash on Windows), and configure Git commit identity.
 2. Authenticate `gh` on GitHub.com with an account that can read collaboration permissions, manage issues and labels, create PRs, and push topic branches. Use the same account for polling and posting `/factory` commands, or use a dedicated Factory identity for polling. If you use legacy `@BOT` commands, post them from a different account with repository write access or higher. Create the repository labels `factory-managed`, `pending-questions`, `ready-for-implementation`, and `blocked` before enabling live polling. Use branch protection; the poller never merges.
 3. The poller uses this repository's checked-in [`.factory/config.json`](../.factory/config.json) by default. It contains the local CI commands and points to [Factory guidance](../.factory/guidance/) and the shared GitHub [issue](../.github/ISSUE_TEMPLATE/factory.md) and [PR](../.github/pull_request_template.md) templates. Once these files are on the default branch, GitHub offers **Factory work item** in the new-issue chooser and pre-fills new PRs. The configured local CI expects `bootstrap/` to be on the target base branch. To use another config, pass `--config <path>`. Issue type comes from the GitHub type, `type:<name>`, or a mapped label. `task` is for scoped repository changes; `spec` is for authoring or revising a specification. Unmatched types use `default`. `bot` defaults to the authenticated `gh` handle.
 4. From the BB thread context, validate the sources and preview the current candidates without writing anything:
@@ -61,6 +61,15 @@ The poller checks dependencies when finding eligible implementation jobs and aga
    ```
 
    `--apply` without `--watch` does one tick and exits. You can use that form in a scheduled BB **agent** automation targeting the persistent thread: `bb automation create --project <project-id> --name 'Factory poll' --cron '*/2 * * * *' --timezone UTC --target-thread <thread-id> --prompt 'Run node bootstrap/factory.mjs --apply once, report any errors, and do not take any other action.'` A server-side script automation does not supply the origin thread context that `bb workflows run` needs. Do not run a scheduled tick and `--watch` together. BB completion notices are informational; the next poll consumes the result.
+
+## Worker models
+
+| Work type | Plan and reassess | Implement and test |
+| --- | --- | --- |
+| `task` (including untyped issues) | Pi `openai-codex/gpt-6.1-terra`, high | Pi `vertex-meta/muse-ember-1.0`, high |
+| `spec` | Pi `openai-codex/gpt-6.2-sol`, high | Pi `openai-codex/gpt-6.2-sol`, medium |
+
+PR feedback uses the same model selection and implementation guide as the issue identified by its `factory/issue-N` branch. Without a source issue, feedback uses task models and the default guide. Explicit issue types other than `task` and `spec`, refinement, and spec-to-issues inherit the origin thread's model selection.
 
 ## Polling and recovery
 
