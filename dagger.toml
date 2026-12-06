@@ -1,0 +1,12 @@
+[modules.factory-ci]
+source = "ci/dagger"
+main = true
+
+[modules.dagger-python-sdk]
+source = "github.com/dagger/python-sdk"
+
+[sdks.python]
+module = "dagger-python-sdk"
+
+[sdks.python.scopes."ci/dagger"]
+is-module = true
