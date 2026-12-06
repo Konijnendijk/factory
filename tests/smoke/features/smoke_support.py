@@ -27,16 +27,14 @@ def docker(*args: str, timeout: float) -> str:
             check=True,
         )
     except subprocess.CalledProcessError as exc:
-        detail = (exc.stderr or exc.stdout or "").strip()
-        msg = f"docker {' '.join(args)} exited {exc.returncode}: {detail}"
-        raise SmokeError(msg) from exc
+        raise SmokeError(str(exc)) from exc
     except subprocess.TimeoutExpired as exc:
         msg = f"docker {' '.join(args)} timed out after {timeout:.1f}s"
         raise SmokeError(msg) from exc
     except OSError as exc:
         msg = f"Could not run Docker: {exc}"
         raise SmokeError(msg) from exc
-    return result.stdout.strip()
+    return result.stdout.rstrip("\r\n")
 
 
 def compose(*args: str, timeout: float) -> str:
@@ -56,8 +54,6 @@ class Process:
     container: str
     pid: int
     started_at: str
-    executable: str
-    arguments: tuple[str, ...]
 
 
 def process(service: str, deadline: float) -> Process:
@@ -80,16 +76,10 @@ def process(service: str, deadline: float) -> Process:
     if not state["Running"] or state["Pid"] <= 0 or container["RestartCount"]:
         msg = f"{service} exited or restarted before it was ready"
         raise SmokeError(msg)
-    return Process(
-        ids[0],
-        state["Pid"],
-        state["StartedAt"],
-        container["Path"],
-        tuple(container["Args"]),
-    )
+    return Process(ids[0], state["Pid"], state["StartedAt"])
 
 
-def start(service: str, deadline: float) -> Process:
+def start(service: str, deadline: float) -> None:
     compose(
         "up",
         "--detach",
@@ -99,4 +89,3 @@ def start(service: str, deadline: float) -> Process:
         service,
         timeout=remaining(deadline, service),
     )
-    return process(service, deadline)

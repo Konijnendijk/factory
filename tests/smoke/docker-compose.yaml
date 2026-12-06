@@ -5,29 +5,9 @@ services:
     image: ${BRIDGE_IMAGE:?set BRIDGE_IMAGE to a locally built bridge image}
     pull_policy: never
     restart: "no"
+    ports:
+      - "127.0.0.1::8080"
   worker:
     image: ${WORKER_IMAGE:?set WORKER_IMAGE to a locally built worker image}
     pull_policy: never
     restart: "no"
-  probe:
-    profiles: [probe]
-    image: ${BRIDGE_IMAGE:?set BRIDGE_IMAGE to a locally built bridge image}
-    pull_policy: never
-    restart: "no"
-    entrypoint: ["/opt/bridge/bin/python", "-c"]
-    command:
-      - |
-        import os
-        import socket
-        import time
-
-        deadline = time.monotonic() + float(os.environ["PROBE_TIMEOUT"])
-        while True:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise SystemExit("bridge:8080 did not accept a TCP connection")
-            try:
-                socket.create_connection(("bridge", 8080), timeout=min(0.5, remaining)).close()
-                break
-            except OSError:
-                time.sleep(min(0.2, max(0, deadline - time.monotonic())))

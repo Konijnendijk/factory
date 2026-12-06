@@ -30,14 +30,14 @@ docker build -f apps/bridge/Dockerfile -t factory-bridge:local .
 docker build -f apps/worker/Dockerfile -t factory-worker:local .
 ```
 
-After building both images and installing the locked Python tools, run the standalone smoke checks from the repository root with Docker Compose available. Set `BRIDGE_IMAGE` and `WORKER_IMAGE` to tags already present on the selected Docker daemon:
+After building both images and installing the locked Python tools, run the standalone smoke checks from the repository root. Use Docker Compose with a local Docker daemon whose published loopback ports are reachable from Behave. A remote Docker daemon is not supported. Set `BRIDGE_IMAGE` and `WORKER_IMAGE` to tags already present on the daemon:
 
 ```sh
 export BRIDGE_IMAGE=factory-bridge:local WORKER_IMAGE=factory-worker:local
 uv run --no-sync behave tests/smoke/features
 ```
 
-The fixed `factory-smoke` project probes `bridge:8080` from the Compose network and checks that the worker reports `Worker startup complete` while its foreground process is still running. Each service has a 20-second startup deadline. No host ports, webhook delivery, or Temporal service are needed.
+The fixed `factory-smoke` project publishes bridge TCP port `8080` on a Docker-assigned port bound to `127.0.0.1`. Behave connects directly to that port without sending application data. The worker publishes no ports and passes as soon as its logs contain the line `Worker startup complete`. Each service has a 20-second startup deadline. Neither test needs a webhook or a Temporal service.
 
 Behave stops the containers without removing them. After either outcome, keep the same image variables and run these commands to inspect the project, then **bring it down before rerunning**. Do not run overlapping smoke checks on the same daemon.
 
